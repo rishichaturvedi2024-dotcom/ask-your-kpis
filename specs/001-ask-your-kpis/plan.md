@@ -48,8 +48,10 @@ backend/
 ├── llm.py             # LLMClient, OpenAI-compatible implementation
 ├── sql_guard.py
 ├── database.py
+├── metric.py          # reads the measure and its label from the SQL
 ├── facts.py
 ├── hypothesis.py      # number check
+├── memory.py          # session counter, pending follow-ups
 ├── service.py         # the flow above
 └── prompts/           # planner.md, hypothesis.md (versioned)
 db/                    # schema, generator, bootstrap, seed
@@ -58,4 +60,4 @@ tests/
 ├── db/  ├── backend/  └── adversarial/
 ```
 
-**Structure Decision**: a flat `backend` package, because the whole service is about ten small modules.
+**Structure Decision**: a flat `backend` package, because the whole service is about a dozen small modules.

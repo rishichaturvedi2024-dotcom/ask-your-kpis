@@ -52,10 +52,14 @@ Facts {
 Health { db: "ok" | "down", model: "ok" | "down" | "not_configured",
          model_name: str, months_covered: { from, to } | null }
 ```
+`metric` and `unit` are worked out by code from the SQL, never taken from the model. Both compared values must match our own query for the same column.
+
 `drivers` covers the other measures for the whole scope (`segment: "All"`), plus the region that moved most.
 
 ## Errors
-Body: `{ code, message, question }`. `message` is ready to show and holds no internal detail.
+Body: `{ code, message, question }`. `message` is ready to show and holds no internal detail. `question` is null when it is not known.
+
+An unexpected server error is sent as `bad_model_output`. An unknown address, a wrong method or a host name other than localhost is sent as `invalid_question` with its own HTTP status.
 
 | code | HTTP | When |
 |---|---|---|
