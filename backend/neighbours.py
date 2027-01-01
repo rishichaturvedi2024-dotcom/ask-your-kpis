@@ -28,7 +28,8 @@ _ANYWHERE = """
 _BEFORE = frozenset(
     _ANYWHERE
     + """
-    average avg yoy mom who come coming affect affected affecting acquiring ask asked asking behind
+    average avg yoy
+    mom who bleeding come coming affect affected affecting acquiring ask asked asking behind
     boost boosted bring
     brought caused cause causing change changed changes changing check checking cut decline decrease
     decreased decreasing describe dip drag dragged drive driving drop dropped dropping drove explain
@@ -58,7 +59,8 @@ _AFTER = frozenset(
     gone goin got grew grow growing grown grows growth halved happen happened happening hold held
     improve improved improving increase increased increases increasing joined jump jumped jumping
     leave leaving left let level levels losses lost low lower high higher marched max measure
-    metric move moved movement moves moving number numbers peak peaked perform placed performance
+    metric move moved movement moves moving number numbers peak peaked perform performance
+    placed seem seemed seems expenditure spring sprang sprung once return
     performed performing picked pick plummet plummeted plunge plunged quit rate react reacted
     rebound rebounded recover recovered recovering remain remained report reps result rise risen
     rises rising rocket rose run sag sank shift shifted shoot shot show showed shrank shrink shrunk
@@ -87,7 +89,14 @@ _WHOLE = frozenset(
 )
 _ARTICLES = frozenset("a an the our their your my all this that these those whole entire".split())
 _OTHER_NAMES = re.compile(
-    r"\b(?:ads?|adverts?|campaigns?|purchases?|transactions?|takings|income)\b", re.IGNORECASE
+    r"\b(?:(?:ads?|adverts?|campaigns?)(?: costs?)?|purchases?|transactions?|takings|income)\b",
+    re.IGNORECASE,
+)
+# "Orders before 10am" are a part of the orders.
+_HOURS = re.compile(
+    "\u0001 *(?:before|after|at|around|between|by|until|from|since) "
+    r"\d{1,2}(?:[:.]\d\d)?(?: ?(?:am|pm)\b| and \d)",
+    re.IGNORECASE,
 )
 _TOKEN = re.compile(r"[^\W\d_]+|[\u0001-\u0003]|[.,;:?!()-]")
 
@@ -98,6 +107,9 @@ def narrowing_word(text: str) -> str | None:
     `text` has every month replaced by \\u0002 and every region by \\u0003.
     """
     text = _OTHER_NAMES.sub(_MEASURE, without_measure_names(text, _MEASURE))
+    hours = _HOURS.search(text)
+    if hours:
+        return hours.group().strip("\u0001 ")
     words = _TOKEN.findall(text.lower())
     for at, word in enumerate(words):
         if word != _MEASURE:

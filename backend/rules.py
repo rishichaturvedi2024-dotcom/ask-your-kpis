@@ -16,9 +16,13 @@ from backend.contracts import MEASURES, PERIOD, REGIONS, HypothesisDraft, SqlPla
 from backend.errors import AppError
 from backend.hypothesis import check_plain
 from backend.intent import (
+    COMPASS,
+    SET_PHRASE,
+    YEAR,
     asks_which_region,
     previous,
     read_question,
+    with_signs,
     without_months,
     write_question,
 )
@@ -74,21 +78,10 @@ _MISTYPED = mistyped(
 )
 # Read only in "which region changed the most". "The best month" is another question.
 _MOST = frozenset("most least biggest largest smallest highest lowest fewest greatest".split())
-_SET_PHRASE = re.compile(
-    r"\b(?:the deal (?:with|here)|real quick(?:ly)?|(?<!of the )(?:four|4) regions"
-    r"|brand(?=[ -]new)|through the roof)\b",
-    re.IGNORECASE,
-)
-# "Orders in N" must not become orders everywhere.
-_COMPASS = re.compile(
-    r"(?<!['\u2019.\w])[NSEW]\b(?!\.?[gG]\b)"
-    r"|(?<=\bin )[nsew]\b(?!['\u2019])|(?<=\bthe )[nsew]\b(?!['\u2019])"
-)
 _QUESTION = re.compile(r"<question>(.*?)</question>", re.DOTALL)
 _HINTED_REGION = re.compile(rf"region is ({'|'.join(REGIONS)})\b")
 _WORD = re.compile(r"[^\W\d_]+")
 _REGION = re.compile(rf"\b(?:{'|'.join(REGIONS)})(?:ern)?\b", re.IGNORECASE)
-_YEAR = re.compile(r"(?<![\d$.,])(?:20\d\d|'\d\d)(?![\d,]|\.\d)")
 
 GUIDE = "Ask for one measure, in one region or all of them, in one month"
 NO_MEASURE = (
@@ -107,23 +100,17 @@ STRANGE_NUMBER = (
 
 def strange_word(question: str) -> str | None:
     """The first word the rules cannot read, "" for a number, or None when they know it all."""
-    letter = _COMPASS.search(question)
+    letter = COMPASS.search(question)
     if letter:
         return letter.group()
-    text = with_plain_months(respelled(without_asides(_SET_PHRASE.sub(" ", question))))
-    text = _YEAR.sub(" ", without_months(text))
+    text = with_plain_months(respelled(without_asides(SET_PHRASE.sub(" ", question))))
+    text = YEAR.sub(" ", without_months(text))
     text = _REGION.sub(" ", without_measure_names(text))
     known = _KNOWN | _MOST if asks_which_region(question) else _KNOWN
     for word in _WORD.findall(text):
         if word.lower() not in known and word.lower() not in _MISTYPED:
             return word.lower() if check_plain(word) else ""
     return "" if re.search(r"\d", text) else None
-
-
-def _with_signs(question: str) -> str:
-    """The question with a sign for each month and region, as narrowing_word reads it."""
-    text = with_plain_months(respelled(without_asides(_SET_PHRASE.sub(" ", question))))
-    return _REGION.sub(" \u0003 ", _YEAR.sub(" \u0002 ", without_months(text, " \u0002 ")))
 
 
 def write_sql(metric: Metric, region: str | None, focus: str, baseline: str) -> str:
@@ -193,7 +180,7 @@ class RulesModel:
             )
         if word == "":
             return _refuse(STRANGE_NUMBER)
-        word = narrowing_word(_with_signs(question))
+        word = narrowing_word(with_signs(question))
         if word:
             return _refuse(
                 "This online demo runs on fixed rules, and they cannot tell what the word "

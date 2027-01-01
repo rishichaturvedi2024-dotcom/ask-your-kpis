@@ -13,7 +13,8 @@ from backend.contracts import REGIONS, SqlPlan
 from backend.errors import Rejected
 from backend.hypothesis import MONTH_NAME, MONTHS
 from backend.metric import MEASURE_WORD, Metric, asked_metric, fits_question
-from backend.periods import asks_for_a_longer_period, with_plain_months
+from backend.neighbours import narrowing_word
+from backend.periods import asks_for_a_longer_period, with_plain_months, without_asides
 from backend.spelling import misspelled_region, respelled, unclear_month
 from backend.wording import (
     asking_part,
@@ -133,6 +134,11 @@ _TARGET = re.compile(
     re.IGNORECASE,
 )
 _OTHER_SPLIT = re.compile(
+    r"\b(?:excluding|not counting|net of) (?!north|south|east|west)\w+"
+    r"|\b(?:awaiting|pending|unshipped|uninvoiced|unpaid|unfulfilled|free shipping|referrals?)\b"
+    r"|\b(?:loyalty|card holders?|agency fees?|(?:to|on|from|via) google|facebook|instagram"
+    r"|linkedin|tiktok)\b"
+    r"|\b(?:churned|left|leave) because\b|"
     r"\b(?:by|per|each|which|every) (?:country|city|state|store|shop|product|category|channel"
     r"|segment|brand|day|week|hour|person|campaign|team|office|department|device|website|agent"
     r"|employee|supplier|industry|age|gender)\b",
@@ -231,6 +237,22 @@ _CHANGE = re.compile(
     re.IGNORECASE,
 )
 
+_COUNTED = re.compile(
+    r"one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty"
+    r"|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|dozens?",
+    re.IGNORECASE,
+)
+SET_PHRASE = re.compile(
+    r"\b(?:the deal (?:with|here)|real quick(?:ly)?|(?<!of the )(?:four|4) regions"
+    r"|brand(?=[ -]new)|through the roof|in order to)\b",
+    re.IGNORECASE,
+)
+# "Orders in N" must not become orders everywhere.
+COMPASS = re.compile(
+    r"(?<!['\u2019.\w])[NSEW]\b(?!\.?[gG]\b)"
+    r"|(?<=\bin )[nsew]\b(?!['\u2019])|(?<=\bthe )[nsew]\b(?!['\u2019])"
+)
+YEAR = re.compile(r"(?<![\d$.,])(?:20\d\d|'\d\d)(?![\d,]|\.\d)")
 _REGION = re.compile(rf"\b({'|'.join(REGIONS)})(?:ern)?\b", re.IGNORECASE)
 _NOT_REGION = re.compile(
     rf"\b(?:except|excluding|excl\.?|ex|outside|without|besides|apart from|aside from|other than"
@@ -329,6 +351,12 @@ class Asked:
         return found
 
 
+def with_signs(question: str) -> str:
+    """The question with a sign for each month and region, as narrowing_word reads it."""
+    text = with_plain_months(respelled(without_asides(SET_PHRASE.sub(" ", question))))
+    return _REGION.sub(" \u0003 ", YEAR.sub(" \u0002 ", without_months(text, " \u0002 ")))
+
+
 def read_question(question: str, months: Pair) -> Asked:
     """`months` are the first and last month the table holds."""
     first, last = months
@@ -424,6 +452,17 @@ def read_question(question: str, months: Pair) -> Asked:
         return refused(
             "This app answers for one region or for all regions together. Ask about one region "
             "at a time."
+        )
+
+    word = narrowing_word(with_signs(question if asked_metric(question) else whole))
+    if word is None and not regions and COMPASS.search(question):
+        word = COMPASS.search(question).group()
+    if word and _COUNTED.fullmatch(word):
+        return refused("The app cannot use the extra number in the question.")
+    if word:
+        return refused(
+            f'The app cannot tell what "{word[:30]}" adds to the question. Ask for one measure by '
+            "itself."
         )
 
     if (

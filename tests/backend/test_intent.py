@@ -8,6 +8,7 @@ from backend.metric import Metric, asked_metric
 from tests.accuracy.questions import PRACTICE
 from tests.accuracy.variety import SEEN, VARIETY
 from tests.backend.fakes import MONTHS, plan
+from tests.backend.narrow_questions import NARROWED
 from tests.backend.trick_questions import ANSWERED as TRICKY
 from tests.backend.trick_questions import REFUSED as TRICKY_REFUSED
 
@@ -315,3 +316,15 @@ def test_orders_in_june_from_marketing_keep_their_month():
 @pytest.mark.parametrize("question", ["Orders in jlu fell, why?", "Why did orders fall in Pune?"])
 def test_a_word_it_does_not_know_after_in_is_asked_about(question):
     assert read_question(question, MONTHS).refusal
+
+
+# The model may answer these with the count of churned customers, which is what they ask for.
+COUNTS_CHURN = ("churn in numbers", "amount of churn", "churn volume")
+
+
+@pytest.mark.parametrize(
+    "question", [q for q in NARROWED if not any(words in q for words in COUNTS_CHURN)]
+)
+def test_a_part_of_a_measure_is_refused_before_the_model_is_asked(question):
+    """The real model showed the general total for 29 of these."""
+    assert read_question(question, ("2025-01", "2026-12")).refusal
