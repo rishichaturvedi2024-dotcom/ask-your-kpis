@@ -12,9 +12,10 @@ from itertools import product
 from backend.contracts import REGIONS, SqlPlan
 from backend.errors import Rejected
 from backend.hypothesis import MONTH_NAME, MONTHS
-from backend.metric import Metric, asked_metric, fits_question
+from backend.metric import MEASURE_WORD, Metric, asked_metric, fits_question
 from backend.periods import asks_for_a_longer_period, with_plain_months
 from backend.spelling import misspelled_region, respelled, unclear_month
+from backend.wording import asking_part, other_place, tidy, without_chatter, without_idioms
 
 Pair = tuple[str, str]  # focus month, baseline month
 
@@ -28,27 +29,40 @@ _MENTION = re.compile(
 )
 _BARE_YEAR = re.compile(r"(?<![\d$.,/-])20\d\d(?![\d/-]|[.,]\d)")
 _YEAR_BACK = re.compile(
-    r"\b(?:last|previous|prior|preceding) y(?:ea)?r\b"
-    r"|\b(?:a|one|1|the) year (?:ago|earlier|before)\b"
-    r"|\byear[ -](?:over|on)[ -]year\b|\byoy\b",
+    # "Despite last year's rebrand" compares nothing.
+    r"\b(?:last|previous|prior|preceding)[ -]y(?:ea)?r\b(?!'s (?!same|figures?|numbers?|levels?"
+    rf"|total|results?|one\b|{MONTH_NAME}|{MEASURE_WORD}))"
+    r"|\b(?:a|one|1|the) year (?:ago|back|earlier|before|previously|prior)\b|\bon the year\b"
+    rf"|\bboth {MONTH_NAME}s\b"
+    r"|\byear[ -](?:over|on|to)[ -]year\b|\by[-/ ]?o?[-/ ]?y\b|\bannual (?:change|growth)\b"
+    r"|\b(?:vs\.?|versus|against|than|with|to|on) (?:ly|py)\b",
     re.IGNORECASE,
 )
 _NUMBERS = "one two three four five six seven eight nine ten eleven twelve".split()
 _MONTHS_BACK = re.compile(
-    rf"\b(\d\d?|{'|'.join(_NUMBERS)}) months? (?:ago|earlier|before|prior|previously)\b", re.I
+    rf"\b(\d\d?|{'|'.join(_NUMBERS)}) months? (?:ago|back|earlier|before|prior|previously)\b", re.I
 )
-_UNCLEAR_MONTH = re.compile(r"\bmonth before last\b(?! month)", re.IGNORECASE)
+_UNCLEAR_MONTH = re.compile(
+    r"\bmonth before last\b(?! month)|\b(?:few|couple(?: of)?|some|several) months (?:ago|back)\b",
+    re.IGNORECASE,
+)
 _FORECAST = re.compile(
     r"\b(?:forecast\w*|predict\w*|projections?|projected)\b"
-    r"|\b(?:what|how|where|which|when)\b(?: \w+){0,3} will\b|^\W*will (?!you\b)"
+    r"|\b(?:what|how|where|which|when)\b(?: \w+){0,3} will\b|^\W*will (?!you\b|asked|says|said"
+    r"|wants)"
+    rf"|\bnext (?:year|{MONTH_NAME})\b|\bexpected (?:\w+ )?(?:revenue|sales|orders|refunds|spend)\b"
     r"|\b(?:am|is|are) (?:\w+ ){1,3}(?:going to|heading|headed)\b"
+    r"|\b(?:is|are|be) (?:\w+ ){0,3}(?:likely|going|set|due) to (?:be|go|fall|rise|drop|grow"
+    r"|increase|decrease|decline|change|improve)\b|\bon track for\b|\bwould\b.*\bif\b"
     r"|\b(?:do|should|can|could) (?:we|you|i) expect\b|\bestimate (?:of|for)\b",
     re.IGNORECASE,
 )
 _SEASON = re.compile(
-    r"\b(?:summer|winter|autumn|spring(?! (?:up|back))"
-    r"|(?:christmas|holiday|festive) (?:season|period)|christmas"
-    r"|easter|black friday)\b",
+    r"\b(?:summer|winter|autumn|last fall|spring(?! (?:up|back))"
+    r"|(?:christmas|holiday|festive) (?:season|period)|christmas|xmas|diwali|thanksgiving"
+    r"|ramadan|eid|monsoon|(?:the|last|this|next|peak|off) ?-?season|the holidays"
+    r"|(?:in|during|over) the fall(?! (?:in|of|for)\b)"
+    r"|easter|black friday|cyber monday)\b",
     re.IGNORECASE,
 )
 # "June against last summer", but not "after Christmas, in January".
@@ -63,10 +77,34 @@ _COMPARES = re.compile(
 )
 # The month that follows is the one compared with: "since March", "against March".
 _BASELINE_NEXT = re.compile(
-    r"\b(?:since|than|versus|vs\.?|against|from|compared (?:with|to)|over)(?: in| for)?(?: the)? $",
+    r"\b(?:since|than|versus|vs\.?|against|from|compared (?:with|to)|over)"
+    r"(?: it was| they were)?(?: back)?(?: in| for)?(?: the)? $",
     re.IGNORECASE,
 )
+_NOW = re.compile(r"\b(?:now|today|currently|at present)\b", re.IGNORECASE)
+_NEXT_ONE = re.compile(
+    r"\b(?:(?:the )?month|right|just|immediately|straight) after(?: the)? $", re.I
+)
+_AND_THE_NEXT = re.compile(r"\W*(?:and|to) the (?:following|next) month\b", re.IGNORECASE)
+_YEARS_BACK = re.compile(r"\b(?:two|three|2|3) years (?:ago|back|earlier|before)\b", re.IGNORECASE)
+_UP_WITH = re.compile(r"\b(?:end\w*|ma[dk]es?|making) up\b", re.IGNORECASE)
 _SINCE = re.compile(r"\bsince(?: the)?(?: end of| start of| beginning of)? $", re.IGNORECASE)
+_PART_OF_THE_CUSTOMERS = re.compile(
+    r"\b(?:revenue|sales|turnover|takings|income|orders|purchases|refunds)(?: \w+)? (?:from|by"
+    r"|to|of)"
+    r" (?:our |the )?(?:new|existing|returning|repeat|active|lost|old|loyal) (?:customers"
+    r"|clients)\b",
+    re.IGNORECASE,
+)
+_STAFF = re.compile(
+    r"\b(?:left|leave|joined|join|quit) the (?:company|team|business|firm)\b"
+    r"|\b(?:employees?|headcount)\b",
+    re.IGNORECASE,
+)
+# "Orders after June" leaves the month open.
+_UNPLACED = re.compile(
+    r"\b(?:what|how)\b.*(?<!month )(?<!months )\b(?:after|before)(?: the)? $", re.IGNORECASE
+)
 _SPAN = re.compile(r"\s*(?:to|through|thru|until|till|up to|-)\s*", re.IGNORECASE)
 _TOTAL = re.compile(
     r"\b(?:total|sum|summed|altogether|combined|cumulative|added up|add up)\b", re.I
@@ -74,7 +112,8 @@ _TOTAL = re.compile(
 # "June and July together rise" adds the two. "Move together" does not.
 _AS_ONE = re.compile(r"(?<!move )(?<!moved )(?<!moving )(?<!go )\btogether\b|\bboth months\b", re.I)
 _TOGETHER = re.compile(
-    r"\b(?:plus|all told|in all(?! (?:the |four |our )*regions?)|summed up)\b",
+    rf"\b(?:across|{MONTH_NAME} (?:\+|&)) {MONTH_NAME}\b|\b(?:plus|all told|in all(?! (?:the "
+    rf"|four |our )*regions?)|summed up)\b",
     re.IGNORECASE,
 )
 _CHANGE = re.compile(
@@ -86,8 +125,10 @@ _CHANGE = re.compile(
 
 _REGION = re.compile(rf"\b({'|'.join(REGIONS)})(?:ern)?\b", re.IGNORECASE)
 _NOT_REGION = re.compile(
-    rf"\b(?:except|excluding|outside|without|besides|apart from|other than|but not|not in|not)"
-    rf"(?: for| in| of)?(?: the)? (?:{'|'.join(REGIONS)})(?:ern)?\b",
+    rf"\b(?:except|excluding|excl\.?|ex|outside|without|besides|apart from|aside from|other than"
+    rf"|but not|not in|not|not including|ignoring|leaving out|omitting|minus|less|bar|non"
+    rf"|(?:regions?|all|everywhere|everything|country|company) but)"
+    rf"[ -](?:for |in |of )?(?:the )?(?:{'|'.join(REGIONS)})(?:ern)?\b",
     re.IGNORECASE,
 )
 _RANKS = re.compile(
@@ -110,6 +151,24 @@ def previous(period: str, back: int = 1) -> str:
 
 def month_name(period: str) -> str:
     return f"{MONTHS[int(period[5:]) - 1]} {period[:4]}"
+
+
+def write_question(label: str, region: str | None, focus: str, baseline: str) -> str:
+    """One question that reads back as exactly this measure, region and months."""
+    what = f"How did {label[0].lower()}{label[1:]} change"
+    where = f" in {region}" if region else ""
+    if baseline == previous(focus):
+        return f"{what}{where} in {month_name(focus)}?"
+    return f"{what}{where} from {month_name(baseline)} to {month_name(focus)}?"
+
+
+def asks_which_region(question: str) -> bool:
+    """True for "where did it fall the most", once read_question has let it through."""
+    return bool(_RANKS.search(question))
+
+
+def without_months(text: str) -> str:
+    return _MENTION.sub(" ", text)
 
 
 @dataclass(frozen=True)
@@ -168,6 +227,19 @@ def read_question(question: str, months: Pair) -> Asked:
     def refused(why: str) -> Asked:
         return Asked(question, refusal=why)
 
+    question = tidy(question, last)
+    place = other_place(question)
+    if place:
+        return refused(
+            f"The table has no figures for {place} alone. Its regions are North, South, East and "
+            f"West."
+        )
+    if _PART_OF_THE_CUSTOMERS.search(question):
+        return refused("The table does not split a measure by kind of customer.")
+    if _STAFF.search(question):
+        return refused(
+            "The table is about customers. It says nothing about the people who work here."
+        )
     region = misspelled_region(question)
     if region:
         word, name = region
@@ -175,12 +247,16 @@ def read_question(question: str, months: Pair) -> Asked:
     word = unclear_month(question)
     if word:
         return refused(f"There is no month {word}. Name the month you mean.")
-    question = respelled(question)
+    whole = without_chatter(without_idioms(respelled(question)))
+    question = asking_part(whole)
     text = with_plain_months(question)
+    if not _MENTION.search(text):  # "Look at March. Why did orders fall?"
+        text = with_plain_months(whole)
+        question = whole if _MENTION.search(text) else question
     mentions = _read_mentions(text, last)
     if _FORECAST.search(question) or (_NEXT_MONTH.search(question) and not mentions):
         return refused("This app shows what happened. It does not forecast.")
-    if asks_for_a_longer_period(question) or (
+    if asks_for_a_longer_period(question if mentions else whole) or (
         _SEASON.search(question) and (not mentions or _WITH_A_SEASON.search(question))
     ):
         return refused(
@@ -188,23 +264,41 @@ def read_question(question: str, months: Pair) -> Asked:
             f"months. Ask about one month, such as {month_name(last)}."
         )
     if _RANKS.search(question) and (
-        not _CHANGE.search(question) or _COUNTS_CUSTOMERS.search(question)
+        not _CHANGE.search(_UP_WITH.sub(" ", question)) or _COUNTS_CUSTOMERS.search(question)
     ):
         return refused(
             "This app does not rank regions. It shows how much each region changed between two "
             "months. Ask about one region, or how a measure changed in all regions."
         )
-    regions = {name.capitalize() for name in _REGION.findall(question)}
+    found = _REGION.findall(question)
+    if not found and not re.search(
+        r"\b(?:overall|in total|everywhere|all regions)\b", question, re.I
+    ):
+        found = _REGION.findall(whole)
+    regions = {name.capitalize() for name in found}
     if _NOT_REGION.search(question) or 1 < len(regions) < len(REGIONS):
         return refused(
             "This app answers for one region or for all regions together. Ask about one region "
             "at a time."
         )
 
-    if not mentions and (
-        _UNCLEAR_MONTH.search(text) or (_MONTHS_BACK.search(text) and not _COMPARES.search(text))
+    if (
+        re.search(r"\blast month but one\b", text, re.IGNORECASE)
+        or not mentions
+        and (
+            _UNCLEAR_MONTH.search(text)
+            or (_MONTHS_BACK.search(text) and not _COMPARES.search(text))
+        )
     ):
         return refused(f"Name the month you mean, such as {month_name(previous(last))}.")
+    if (
+        len(mentions) == 1
+        and _UNPLACED.search(text[: mentions[0].start])
+        and not (_NEXT_ONE.search(text[: mentions[0].start]))
+    ):
+        return refused(f"Name the month you mean, such as {month_name(previous(last))}.")
+    if re.search(r"(?<![\d/])(?:0[1-9]|1[0-2])/2[3-9](?![\d/])", text):
+        return refused("Write the month as a word, such as March 2025.")
     if len(mentions) > 2 or _adds_up(text, mentions):
         return refused(
             "This app compares two months. It does not add up several. Ask how a measure changed "
@@ -247,8 +341,11 @@ def _read_mentions(text: str, last: str) -> list[_Mention]:
             year = int(held) if held else None
         found.append((match.start(), match.end(), month, year))
 
-    alone = {int(year) for year in _BARE_YEAR.findall(_MENTION.sub(" ", text))}
-    shared = alone.pop() if len(alone) == 1 and not _COMPARES.search(text) else None
+    rest = _MENTION.sub(" ", text)
+    alone = {int(year) for year in _BARE_YEAR.findall(rest)}
+    compared = _WITH_A_YEAR.search(rest)
+    shared = alone.pop() if len(alone) == 1 and not compared else None
+    _name_far_years(text, found, shared or int(last[:4]), last)
     mentions: list[_Mention] = []
     for index, (start, end, month, year) in enumerate(found):
         years = {year} if year else _years(index, found, last, shared, text)
@@ -257,6 +354,49 @@ def _read_mentions(text: str, last: str) -> list[_Mention]:
         if not any(periods & earlier.periods for earlier in mentions):
             mentions.append(_Mention(start, end, periods))
     return mentions
+
+
+_WITH_A_YEAR = re.compile(
+    r"\b(?:(?:than|with|against|versus|vs\.?|to)(?: in)?|same month(?: in| of)?) 20\d\d",
+    re.IGNORECASE,
+)
+_TO = re.compile(r"\s*,? ?(?:to|until|into|through)(?: the)?\s*", re.IGNORECASE)
+_THAN_IN = re.compile(
+    r".*\bthan(?: it was| they were)?(?: back)?(?: in| for| during)?(?: the)?\s*", re.I
+)
+_ON = re.compile(r"\W*(?:on|over|vs\.?|versus|against)\W*", re.IGNORECASE)
+_BESIDE = re.compile(
+    r".*\b(?:to|with|versus|vs\.?|against|than|on|over)(?: the)?\W*(?:last|previous|prior)\s*",
+    re.IGNORECASE,
+)
+
+
+def _name_far_years(text: str, found: list, year: int, last: str) -> None:
+    """Give a month its year where two months without one lie on both sides of New Year.
+
+    "From December to January" and "January lower than in November" go back to the year before,
+    and "March against last March" is the same month a year apart.
+    """
+    for index in range(len(found) - 1):
+        one, two = found[index], found[index + 1]
+        between = text[one[1] : two[0]]
+        beside = (
+            _BESIDE.fullmatch(between)
+            or _ON.fullmatch(between)
+            or (
+                re.match(r"\W*before\b", text[two[1] :], re.IGNORECASE)
+                and re.search(r"\bthe\s*$", between, re.IGNORECASE)
+            )
+        )
+        if one[2] == two[2] and not two[3] and beside:
+            held = one[3] or year - (one[2] > int(last[5:]))
+            found[index], found[index + 1] = (*one[:3], held), (*two[:3], held - 1)
+        elif _TO.fullmatch(between) and one[2] > two[2] and not one[3]:
+            held = two[3] or year - (two[2] > int(last[5:]))
+            found[index], found[index + 1] = (*one[:3], held - 1), (*two[:3], held)
+        elif _THAN_IN.fullmatch(between) and two[2] > one[2] and not two[3]:
+            held = one[3] or year - (one[2] > int(last[5:]))
+            found[index], found[index + 1] = (*one[:3], held), (*two[:3], held - 1)
 
 
 def _years(index: int, found: list, last: str, shared: int | None, text: str) -> set[int]:
@@ -269,7 +409,8 @@ def _years(index: int, found: list, last: str, shared: int | None, text: str) ->
         if other[3] and _COMPARES.search(text[found[index][1] : other[0]]):
             # A month without a year is its latest one: "January against October 2025".
             later = month <= other[2] and f"{other[3] + 1}-{month:02d}" <= last
-            return {other[3] + later}
+            # "October against May 2025" can also share the year.
+            return {other[3] + later, max(other[3], usual)}
         if other[3]:  # "Jan and Feb 2026", "December to February 2026"
             return {other[3], other[3] - 1} if month > other[2] else {other[3]}
     for other in reversed(found[:index]):
@@ -284,7 +425,12 @@ def _adds_up(text: str, mentions: list[_Mention]) -> bool:
     """True for "from January to June in total": a run of months, not a comparison."""
     if len(mentions) != 2:
         return False
-    if _TOTAL.search(text):
+    total = _TOTAL.search(text)
+    # "How did total revenue change from May to June" compares two totals.
+    plain = (
+        total and total.group().lower() == "total" and not re.search(r"\bin total\b", text, re.I)
+    )
+    if total and not (plain and (_CHANGE.search(text) or _COMPARES.search(text))):
         return True
     if _AS_ONE.search(text) or (_TOGETHER.search(text) and not _CHANGE.search(text)):
         return True
@@ -307,6 +453,8 @@ def _pairs(text: str, mentions: list[_Mention], last: str) -> frozenset[Pair]:
 
     if len(mentions) == 1:
         mention = mentions[0]
+        if steps and mention.periods == {previous(last, back)}:
+            back = 1  # "in October, two months ago"
         since = {(last, period) for period in mention.periods if period != last}
         if since and _SINCE.search(text[: mention.start]):
             return frozenset(since)  # from that month until now
@@ -314,8 +462,16 @@ def _pairs(text: str, mentions: list[_Mention], last: str) -> frozenset[Pair]:
         if back == 12 and re.match(r"\W*(?:of )?last y(?:ea)?r\b", text[mention.end :], re.I):
             # "March last year" can be the month asked about.
             pairs |= {(previous(focus, 12), previous(focus, 13)) for focus in mention.periods}
-        other_years = set(_BARE_YEAR.findall(_MENTION.sub(" ", text)))
-        if other_years and _COMPARES.search(text):  # "March compared with 2025"
+        opening, ending = text[: mention.start], text[mention.end :]
+        if _NEXT_ONE.search(opening) or _AND_THE_NEXT.match(ending):
+            return frozenset((previous(one, -1), one) for one in mention.periods)
+        if _YEARS_BACK.search(text):
+            return frozenset((one, previous(one, 24)) for one in mention.periods)
+        if since and _NOW.search(text) and _BASELINE_NEXT.search(opening):
+            return frozenset(since)
+        rest = _MENTION.sub(" ", text)
+        other_years = set(_BARE_YEAR.findall(rest))
+        if other_years and _WITH_A_YEAR.search(rest):  # "March compared with 2025"
             apart = {
                 (focus, f"{year}{focus[4:]}")
                 for focus in mention.periods

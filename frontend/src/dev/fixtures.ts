@@ -187,6 +187,7 @@ export const health: Health = {
   db: "ok",
   model: "ok",
   model_name: "qwen2.5-coder:7b",
+  writer: "model",
   months_covered: { from: "2025-01", to: "2026-12" },
 };
 
@@ -211,7 +212,7 @@ export const PROBLEMS: Problem[] = [
   },
   {
     code: "session_limit",
-    message: "This session has used all its questions. Restart the app to ask more.",
+    message: "This session has used all its questions. Open the page in a new tab to ask more.",
   },
   { code: "db_down", message: "The database is not responding. Start MySQL, then ask again." },
   {

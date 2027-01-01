@@ -2,18 +2,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ProblemError, type Client } from "./api";
 import type { Answer, Followup, Problem, ProblemCode } from "./types";
 
+export interface ShownAnswer {
+  kind: "answer";
+  answer: Answer;
+  /** Say which question this answers: the box may hold a different one. */
+  nameQuestion: boolean;
+  /** sent: nobody knows yet, or any more, whether the run finished. */
+  followupState: "ready" | "sent" | "used";
+  followupProblem: Problem | null;
+}
+
 export type Shown =
   | { kind: "empty" }
-  | {
-      kind: "answer";
-      answer: Answer;
-      /** Say which question this answers: the box may hold a different one. */
-      nameQuestion: boolean;
-      /** sent: a run was cancelled, so nobody knows whether it finished. */
-      followupState: "ready" | "sent" | "used";
-      followupProblem: Problem | null;
-    }
-  | { kind: "problem"; problem: Problem; question: string };
+  | ShownAnswer
+  /** earlier: the answer that was on screen before this question failed. */
+  | { kind: "problem"; problem: Problem; question: string; earlier: ShownAnswer | null };
 
 export interface Pending {
   id: number;
@@ -89,14 +92,32 @@ export function useAsk(client: Client) {
         "ask",
         question,
         (signal) => client.ask(question, signal),
-        (problem) => setShown({ kind: "problem", problem, question }),
+        (problem) =>
+          setShown((now) => ({
+            kind: "problem",
+            problem,
+            question,
+            earlier: now.kind === "answer" ? now : now.kind === "problem" ? now.earlier : null,
+          })),
       ),
     [client, run],
   );
 
+  const showEarlier = useCallback(
+    () =>
+      setShown((now) =>
+        now.kind === "problem" && now.earlier ? { ...now.earlier, nameQuestion: true } : now,
+      ),
+    [],
+  );
+
   const runFollowup = useCallback(
-    (followup: Followup) =>
-      run(
+    (followup: Followup) => {
+      // It runs once. Whatever replaces this run, the page must not offer it again.
+      setShown((now) =>
+        now.kind === "answer" ? { ...now, followupState: "sent", followupProblem: null } : now,
+      );
+      return run(
         "followup",
         followup.question,
         (signal) => client.runFollowup(followup.id, signal),
@@ -111,7 +132,8 @@ export function useAsk(client: Client) {
                 }
               : now,
           ),
-      ),
+      );
+    },
     [client, run],
   );
 
@@ -120,16 +142,11 @@ export function useAsk(client: Client) {
     controller.current?.abort();
     setShown((now) =>
       now.kind === "answer"
-        ? {
-            ...now,
-            nameQuestion: true,
-            followupProblem: null,
-            followupState: pending?.source === "followup" ? "sent" : now.followupState,
-          }
+        ? { ...now, nameQuestion: true, followupProblem: null }
         : now,
     );
     setPending(null);
-  }, [pending]);
+  }, []);
 
-  return { shown, pending, ask, runFollowup, cancel };
+  return { shown, pending, ask, runFollowup, cancel, showEarlier };
 }

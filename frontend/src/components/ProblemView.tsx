@@ -24,9 +24,11 @@ interface Props {
   failed: string | null;
   onRetry: () => void;
   onEdit: () => void;
+  /** Only when an earlier question was answered. */
+  onEarlier: (() => void) | undefined;
 }
 
-export function ProblemView({ problem, failed, onRetry, onEdit }: Props) {
+export function ProblemView({ problem, failed, onRetry, onEdit, onEarlier }: Props) {
   return (
     <section className="problem">
       <h2 className="lead" tabIndex={-1} data-focus="">
@@ -48,6 +50,11 @@ export function ProblemView({ problem, failed, onRetry, onEdit }: Props) {
             Ask again
           </button>
         )
+      )}
+      {onEarlier && (
+        <button type="button" className="button button-quiet" onClick={onEarlier}>
+          Show the earlier answer
+        </button>
       )}
     </section>
   );

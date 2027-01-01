@@ -101,7 +101,7 @@ def test_server_trouble_is_db_down(connect, code):
     assert connection.closed
 
 
-@pytest.mark.parametrize("code", [1054, 1055, 1064])
+@pytest.mark.parametrize("code", [1054, 1055, 1064, 1367, 1582, 1690])
 def test_sql_mistakes_go_back_to_the_model(connect, code):
     _, database = connect(error=pymysql.ProgrammingError(code, "near 'secret'"))
     with pytest.raises(Rejected) as error:

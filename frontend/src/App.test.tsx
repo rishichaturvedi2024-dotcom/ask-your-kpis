@@ -306,4 +306,67 @@ describe("follow-up", () => {
     expect(screen.getByText(/You cancelled this after it was sent/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Run follow-up" })).not.toBeInTheDocument();
   });
+
+  it("is not offered again when another question took its place", async () => {
+    const { client, runFollowup, user } = await show(fixtures.answer);
+    runFollowup.mockReturnValue(new Promise(() => {}));
+    await user.click(run());
+    vi.mocked(client.ask).mockReturnValue(new Promise(() => {}));
+    await user.clear(box());
+    await user.type(box(), "October orders?{Enter}");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(bigNumber()).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Run follow-up" })).not.toBeInTheDocument();
+  });
+});
+
+describe("an earlier answer", () => {
+  it("can be brought back after a later question fails, twice in a row too", async () => {
+    const { client, user } = await show(fixtures.answer);
+    vi.mocked(client.ask).mockRejectedValue(fail("bad_model_output"));
+    await user.clear(box());
+    await user.type(box(), "October orders?{Enter}");
+    await user.click(await screen.findByRole("button", { name: "Ask again" }));
+    await user.click(await screen.findByRole("button", { name: "Show the earlier answer" }));
+    expect(bigNumber()).toBeVisible();
+    expect(screen.getByText(`Answer to: ${QUESTION}`)).toBeVisible();
+  });
+
+  it("is not offered when there was none", async () => {
+    const { user } = setup({ ask: vi.fn().mockRejectedValue(fail("model_down")) });
+    await user.type(box(), `${QUESTION}{Enter}`);
+    expect(await screen.findByRole("button", { name: "Ask again" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: /earlier/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("the online demo, where fixed rules write", () => {
+  const health = vi.fn<Client["health"]>();
+  const online = (overrides: Partial<Client> = {}) => {
+    health.mockResolvedValue({ ...fixtures.health, writer: "rules", model_name: "fixed rules" });
+    return setup({ health, ...overrides });
+  };
+
+  it("says so on the start page and in the footer", async () => {
+    online();
+    expect(await screen.findByText(/This is the online demo/)).toBeVisible();
+    expect(screen.getByText(/fixed rules write the query and the hypothesis/)).toBeVisible();
+    expect(screen.queryByText(/A model writes/)).not.toBeInTheDocument();
+  });
+
+  it("promises no wait for a model", async () => {
+    const { user } = online({ ask: vi.fn().mockReturnValue(new Promise(() => {})) });
+    await screen.findByText(/This is the online demo/);
+    await user.type(box(), `${QUESTION}{Enter}`);
+    expect(screen.getByText(/takes a second or two/)).toBeVisible();
+    expect(screen.queryByText(/local model/)).not.toBeInTheDocument();
+  });
+
+  it("names the rules, not a model, beside the hypothesis and the SQL", async () => {
+    const { user } = online();
+    await screen.findByText(/This is the online demo/);
+    await user.type(box(), `${QUESTION}{Enter}`);
+    expect(await screen.findByText(/Written by fixed rules from the figures/)).toBeVisible();
+    expect(screen.queryByText(/Written by a model/)).not.toBeInTheDocument();
+  });
 });

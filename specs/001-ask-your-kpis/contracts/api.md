@@ -50,7 +50,9 @@ Facts {
   trend:      [{ period, value }]      # totals, oldest first
 }
 Health { db: "ok" | "down", model: "ok" | "down" | "not_configured",
-         model_name: str, months_covered: { from, to } | null }
+         model_name: str,
+         writer: "model" | "rules",        # rules: the online demo, which has no model
+         months_covered: { from, to } | null }
 ```
 `metric` and `unit` are worked out by code from the SQL, never taken from the model. Both compared values must match our own query for the same column.
 

@@ -2,14 +2,16 @@ import type { CSSProperties } from "react";
 import {
   changeParts,
   direction,
+  factDigits,
   formatChange,
   formatPct,
   formatValue,
   monthName,
+  rateDigits,
   scopeTitle,
   WORD,
 } from "../format";
-import type { Driver, Facts, Followup, Hypothesis, Movement, Unit } from "../types";
+import type { Driver, Facts, Followup, Hypothesis, Movement, Unit, Writer } from "../types";
 import type { Shown } from "../useAsk";
 import { Triangle } from "./icons";
 import { PROBLEM_TITLE } from "./ProblemView";
@@ -19,14 +21,22 @@ import { TrendChart } from "./TrendChart";
 interface Props {
   shown: Extract<Shown, { kind: "answer" }>;
   facts: Facts;
+  writer: Writer | undefined;
   modelName: string | undefined;
   /** What the question box holds now. */
   draft: string;
   onRunFollowup: (followup: Followup) => void;
 }
 
-export function AnswerView({ shown, facts, modelName, draft, onRunFollowup }: Props) {
+/** Nothing is claimed about the writer until the server has said who it is. */
+const WRITTEN: Record<Writer, string> = {
+  model: "Written by a model, checked by code",
+  rules: "Written by fixed rules, checked by code",
+};
+
+export function AnswerView({ shown, facts, writer, modelName, draft, onRunFollowup }: Props) {
   const { answer } = shown;
+  const written = writer ? WRITTEN[writer] : "Checked by code";
   return (
     <div className="grid answer">
       <section className="main-col">
@@ -36,15 +46,20 @@ export function AnswerView({ shown, facts, modelName, draft, onRunFollowup }: Pr
       </section>
       <div className="side-col">
         <Regions facts={facts} />
-        <Guess hypothesis={answer.hypothesis} modelName={modelName} />
+        <Guess hypothesis={answer.hypothesis} writer={writer} modelName={modelName} />
         {answer.followup && (
-          <FollowupOffer shown={shown} followup={answer.followup} onRun={onRunFollowup} />
+          <FollowupOffer
+            shown={shown}
+            followup={answer.followup}
+            written={written}
+            onRun={onRunFollowup}
+          />
         )}
         {answer.sql && (
           <SqlBlock
             title="Show the SQL behind this answer"
             sql={answer.sql}
-            note="Written by a model, checked by code, and run with read-only access."
+            note={`${written}, and run with read-only access.`}
           />
         )}
       </div>
@@ -54,8 +69,9 @@ export function AnswerView({ shown, facts, modelName, draft, onRunFollowup }: Pr
 }
 
 function Headline({ facts }: { facts: Facts }) {
-  const way = direction(facts.delta, facts.unit);
-  const value = formatValue(facts.focus.value, facts.unit);
+  const digits = factDigits(facts);
+  const way = direction(facts.delta, facts.unit, digits);
+  const value = formatValue(facts.focus.value, facts.unit, digits);
   const { change, against } = changeParts(facts);
   return (
     <>
@@ -125,7 +141,7 @@ function Region({ move, unit, most }: { move: Movement; unit: Unit; most: number
       <b className={way === "flat" ? "region-flat" : undefined}>
         <Triangle way={way} />
         {way === "flat" ? (
-          "No change"
+          move.delta === 0 ? "No change" : "Almost no change"
         ) : (
           <>
             <span className="sr-only">{WORD[way]} </span>
@@ -145,9 +161,11 @@ const CONFIDENCE: Record<Hypothesis["confidence"], string> = {
 
 function Guess({
   hypothesis,
+  writer,
   modelName,
 }: {
   hypothesis: Hypothesis | null;
+  writer: Writer | undefined;
   modelName: string | undefined;
 }) {
   if (!hypothesis) {
@@ -155,8 +173,7 @@ function Guess({
       <section>
         <h2>No hypothesis this time</h2>
         <p>
-          The model gave no explanation that passed the checks, so none is shown. The figures are not
-          affected.
+          No explanation passed the checks, so none is shown. The figures are not affected.
         </p>
       </section>
     );
@@ -167,7 +184,12 @@ function Guess({
         <h2>Hypothesis, not a measurement</h2>
         <p>{hypothesis.text}</p>
         <p className="confidence">{CONFIDENCE[hypothesis.confidence]}</p>
-        <p className="small">Written by a model{modelName ? `, ${modelName}` : ""}.</p>
+        {writer === "rules" && (
+          <p className="small">Written by fixed rules from the figures, not by a model.</p>
+        )}
+        {writer === "model" && (
+          <p className="small">Written by a model{modelName ? `, ${modelName}` : ""}.</p>
+        )}
       </div>
     </section>
   );
@@ -220,17 +242,24 @@ function Drivers({ facts }: { facts: Facts }) {
 function DriverCell({ driver }: { driver: Driver | undefined }) {
   if (!driver) return <>Not available</>;
   const { delta, unit, focus, baseline } = driver;
-  const way = direction(delta, unit);
-  if (way === "flat") return <>No change, {formatValue(focus, unit)}</>;
+  const digits = rateDigits(driver);
+  const way = direction(delta, unit, digits);
+  if (way === "flat") {
+    return (
+      <>
+        {delta === 0 ? "No change" : "Almost no change"}, {formatValue(focus, unit, digits)}
+      </>
+    );
+  }
   return (
     <>
       <b>
         <Triangle way={way} />
         <span className="sr-only">{WORD[way]} </span>
-        {formatPct(driver.delta_pct, unit) ?? formatChange(delta, unit)}
+        {formatPct(driver.delta_pct, unit) ?? formatChange(delta, unit, digits)}
       </b>{" "}
       <span className="from-to">
-        {formatValue(baseline, unit)} to {formatValue(focus, unit)}
+        {formatValue(baseline, unit, digits)} to {formatValue(focus, unit, digits)}
       </span>
     </>
   );
@@ -239,10 +268,12 @@ function DriverCell({ driver }: { driver: Driver | undefined }) {
 function FollowupOffer({
   shown,
   followup,
+  written,
   onRun,
 }: {
   shown: Props["shown"];
   followup: Followup;
+  written: string;
   onRun: (followup: Followup) => void;
 }) {
   const problem = shown.followupProblem;
@@ -277,8 +308,8 @@ function FollowupOffer({
         sql={followup.sql}
         note={
           shown.followupState === "ready"
-            ? `Written by a model and checked by code. ${problem ? "It gave no answer yet." : "Not run yet."}`
-            : "Written by a model and checked by code."
+            ? `${written}. ${problem ? "It gave no answer yet." : "Not run yet."}`
+            : `${written}.`
         }
         open
       />

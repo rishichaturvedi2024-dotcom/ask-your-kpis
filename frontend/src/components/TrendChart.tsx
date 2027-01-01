@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
 import {
   direction,
+  factDigits,
   formatChange,
   formatPct,
   formatTick,
@@ -15,11 +16,14 @@ import {
 import { niceScale, type Scale } from "../scale";
 import type { Facts, PeriodValue } from "../types";
 
-const GUTTER = 58;
-const LEFT = GUTTER + 14;
-const RIGHT = 18;
-const AXIS = 46;
-const LABEL_GAP = 36;
+/** Room for the labels at the usual text size. It grows with the reader's own text size. */
+const room = (size: number) => ({
+  gutter: 58 * size,
+  right: 18 * size,
+  axis: 46 * size,
+  gap: 36 * size,
+  line: 17 * size,
+});
 /** Below this distance the front, the ring and the dot would touch, so all three shrink. */
 const TIGHT = 44;
 
@@ -66,7 +70,7 @@ export function TrendChart({ facts }: { facts: Facts }) {
             {trend.map((point) => (
               <tr key={point.period}>
                 <th scope="row">{monthName(point.period)}</th>
-                <td>{formatValue(point.value, unit)}</td>
+                <td>{formatValue(point.value, unit, factDigits(facts))}</td>
               </tr>
             ))}
           </tbody>
@@ -82,20 +86,24 @@ function Plot({ facts, scale, digits }: { facts: Facts; scale: Scale; digits: nu
   const width = useWidth(frame);
   const [active, setActive] = useState<number | null>(null);
 
-  const way = direction(facts.delta, unit);
+  const precision = factDigits(facts);
+  const way = direction(facts.delta, unit, precision);
   const apart = Math.abs(monthIndex(facts.focus.period) - monthIndex(facts.baseline.period)) > 1;
   const spans = apart && way !== "flat";
 
-  const height = width < 480 ? 250 : 300;
-  const top = spans ? 62 : 14;
-  const bottom = height - AXIS;
+  const size = textSize();
+  const { gutter, right, axis, gap, line } = room(size);
+  const left = gutter + 14;
+  const height = (width < 480 ? 250 : 300) * Math.min(size, 1.5);
+  const top = spans ? 62 * size : 14;
+  const bottom = height - axis;
   const start = monthIndex(trend[0]!.period);
   const months = monthIndex(trend.at(-1)!.period) - start || 1;
   const yOf = (value: number) =>
     bottom - ((value - scale.low) / (scale.high - scale.low)) * (bottom - top);
   const points: Point[] = trend.map((point) => ({
     ...point,
-    x: LEFT + ((monthIndex(point.period) - start) / months) * (width - LEFT - RIGHT),
+    x: left + ((monthIndex(point.period) - start) / months) * (width - left - right),
     y: yOf(point.value),
   }));
   const last = points.length - 1;
@@ -138,14 +146,14 @@ function Plot({ facts, scale, digits }: { facts: Facts; scale: Scale; digits: nu
           <g key={tick}>
             <path
               className={tick === scale.low ? "axis" : "gridline"}
-              d={`M${GUTTER} ${yOf(tick)}H${width}`}
+              d={`M${gutter} ${yOf(tick)}H${width}`}
             />
-            <text x={GUTTER - 10} y={yOf(tick) + 5} textAnchor="end">
+            <text x={gutter - 10} y={yOf(tick) + 5 * size} textAnchor="end">
               {formatTick(tick, unit, digits)}
             </text>
           </g>
         ))}
-        <MonthLabels points={points} focus={focus} baseline={baseline} y={bottom} />
+        <MonthLabels points={points} focus={focus} baseline={baseline} y={bottom} gap={gap} line={line} />
         <path
           className="trend"
           pathLength={1}
@@ -160,7 +168,9 @@ function Plot({ facts, scale, digits }: { facts: Facts; scale: Scale; digits: nu
             spans={spans}
             top={top}
             bottom={bottom}
-            label={`${WORD[way]} ${formatPct(facts.delta_pct, unit) ?? formatChange(facts.delta, unit)}`}
+            gutter={gutter}
+            size={size}
+            label={`${WORD[way]} ${formatPct(facts.delta_pct, unit) ?? formatChange(facts.delta, unit, precision)}`}
           />
         )}
         {shown && <path className="cursor" d={`M${shown.x} ${top}V${bottom}`} />}
@@ -177,7 +187,7 @@ function Plot({ facts, scale, digits }: { facts: Facts; scale: Scale; digits: nu
         aria-valuemin={1}
         aria-valuemax={points.length}
         aria-valuenow={points.indexOf(read) + 1}
-        aria-valuetext={`${monthName(read.period)}: ${formatValue(read.value, unit)}`}
+        aria-valuetext={`${monthName(read.period)}: ${formatValue(read.value, unit, precision)}`}
         onFocus={() => setActive((now) => now ?? focusIndex)}
         onBlur={() => setActive(null)}
         onKeyDown={onKeyDown}
@@ -198,12 +208,16 @@ function Plot({ facts, scale, digits }: { facts: Facts; scale: Scale; digits: nu
           }}
         >
           {monthName(shown.period)}
-          <b>{formatValue(shown.value, unit)}</b>
+          <b>{formatValue(shown.value, unit, precision)}</b>
         </p>
       )}
     </div>
   );
 }
+
+/** 1 at the browser's usual text size, 2 when the reader has doubled it. */
+const textSize = (): number =>
+  Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1);
 
 function useWidth(ref: RefObject<HTMLDivElement | null>): number {
   const [width, setWidth] = useState(760);
@@ -224,35 +238,39 @@ interface MonthLabelsProps {
   focus: Point | undefined;
   baseline: Point | undefined;
   y: number;
+  /** The least distance between two labels, and between a month and its year. */
+  gap: number;
+  line: number;
 }
 
 /** Labels the compared months first, then the ends, then whatever else fits. */
-function MonthLabels({ points, focus, baseline, y }: MonthLabelsProps) {
+function MonthLabels({ points, focus, baseline, y, gap, line }: MonthLabelsProps) {
   const placed: Point[] = [];
   for (const point of [focus, baseline, points[0], points.at(-1), ...points]) {
     if (!point || placed.includes(point)) continue;
-    const fits = placed.every((other) => Math.abs(other.x - point.x) >= LABEL_GAP);
+    const fits = placed.every((other) => Math.abs(other.x - point.x) >= gap);
     if (fits || point === baseline) placed.push(point);
   }
   placed.sort((a, b) => a.x - b.x);
-  const touching = focus && baseline && Math.abs(focus.x - baseline.x) < LABEL_GAP;
+  const touching = focus && baseline && Math.abs(focus.x - baseline.x) < gap;
   return placed.map((point, i) => {
     const year = point.period.slice(0, 4);
     const marked = point === focus || point === baseline;
     // On a narrow screen two neighbouring months would touch, so they lean apart.
     const other = point === focus ? baseline : focus;
-    const lean = touching && marked && other ? Math.sign(point.x - other.x) * 6 : 0;
+    const apart = other ? point.x - other.x : 0;
+    const lean = touching && marked ? Math.sign(apart) * Math.max(0, (gap - Math.abs(apart)) / 2) : 0;
     return (
       <text
         key={point.period}
         className={marked ? "month-marked" : undefined}
         x={point.x + lean}
-        y={y + 20}
+        y={y + line + 3}
         textAnchor="middle"
       >
         {monthShort(point.period)}
         {year !== placed[i - 1]?.period.slice(0, 4) && (
-          <tspan x={point.x + lean} dy={17}>
+          <tspan x={point.x + lean} dy={line}>
             {year}
           </tspan>
         )}
@@ -269,14 +287,16 @@ interface FrontProps {
   spans: boolean;
   top: number;
   bottom: number;
+  gutter: number;
+  size: number;
   label: string;
 }
 
 /** The front line. Triangles point down for a fall and up for a rise. */
-function Front({ way, focus, baseline, points, spans, top, bottom, label }: FrontProps) {
+function Front({ way, focus, baseline, points, spans, top, bottom, gutter, size, label }: FrontProps) {
   const [left, right] = focus.x < baseline.x ? [focus, baseline] : [baseline, focus];
   const middle = (left.x + right.x) / 2;
-  const labelWidth = label.length * 8.5;
+  const labelWidth = label.length * 8.5 * size;
   const tight = right.x - left.x < TIGHT;
   const half = tight ? 5.5 : 8;
   const rise = half * 0.8 * (way === "down" ? 1 : -1);
@@ -296,8 +316,8 @@ function Front({ way, focus, baseline, points, spans, top, bottom, label }: Fron
         <path className="front-marks" d={marks.join("")} />
         <text
           className="front-label"
-          x={Math.max(middle, GUTTER + labelWidth / 2)}
-          y={y + 30}
+          x={Math.max(middle, gutter + labelWidth / 2)}
+          y={y + 14 + 16 * size}
           textAnchor="middle"
         >
           {label}
@@ -313,7 +333,7 @@ function Front({ way, focus, baseline, points, spans, top, bottom, label }: Fron
     if (near.every((other) => Math.abs(y - other) > 18)) marks.push(mark(middle, y));
   }
   // The label sits on the earlier side, at the end of the front with the most room.
-  const onLeft = middle - labelWidth - 16 > GUTTER;
+  const onLeft = middle - labelWidth - 16 > gutter;
   const from = onLeft ? middle - labelWidth - 16 : middle + 16;
   const nearby = [0, 0.25, 0.5, 0.75, 1].map((share) => heightAt(points, from + share * labelWidth));
   const clearance = (y: number) => Math.min(...nearby.map((other) => Math.abs(other - y)));

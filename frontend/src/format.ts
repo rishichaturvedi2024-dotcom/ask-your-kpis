@@ -16,25 +16,38 @@ export const monthName = (period: string): string =>
 
 export const monthShort = (period: string): string => monthName(period).slice(0, 3);
 
-const fixed = (size: number, digits: number): string =>
-  size.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const fixed = (size: number, digits: number, least = digits): string =>
+  size.toLocaleString("en-US", { minimumFractionDigits: least, maximumFractionDigits: digits });
+
+/** One decimal for a rate, or two when one would not add up: 3.0% from 3.0%, down 0.1. */
+export function rateDigits({ focus, baseline }: { focus: number; baseline: number }): number {
+  const shown = (size: number) => Number(fixed(Math.abs(size), 1).replace(/\D/g, "")); // in tenths
+  return Math.abs(shown(focus) - shown(baseline)) === shown(focus - baseline) ? 1 : 2;
+}
+
+/** A count below 1 is a small ratio, such as 0.00925, and keeps three digits that count. */
+const places = (size: number, unit: Unit): number => {
+  if (size >= 1000 || Number.isInteger(size)) return 0;
+  return unit === "count" && size < 1 ? Math.max(2, 2 - Math.floor(Math.log10(size))) : 2;
+};
 
 /**
- * Same rounding as the figures the model is given (`_show` in backend/service.py), so a number
- * quoted in the hypothesis can be found on the screen.
+ * Same rounding as the figures the model is given (`show` in backend/display.py), so a number
+ * quoted in the hypothesis can be found on the screen. `digits` is for a rate only.
  */
-export function formatValue(value: number, unit: Unit): string {
+export function formatValue(value: number, unit: Unit, digits = 1): string {
   const size = Math.abs(value);
   const sign = value < 0 ? "-" : "";
-  if (unit === "percent") return `${sign}${fixed(size, 1)}%`;
-  const text = fixed(size, size >= 1000 || Number.isInteger(size) ? 0 : 2);
+  if (unit === "percent") return `${sign}${fixed(size, digits)}%`;
+  const most = places(size, unit);
+  const text = fixed(size, most, Math.min(most, 2));
   return unit === "currency" ? `${sign}$${text}` : `${sign}${text}`;
 }
 
 /** The size of a change, without its direction. A percent metric moves in points. */
-export function formatChange(delta: number, unit: Unit): string {
+export function formatChange(delta: number, unit: Unit, digits = 1): string {
   return unit === "percent"
-    ? `${fixed(Math.abs(delta), 1)} points`
+    ? `${fixed(Math.abs(delta), digits)} points`
     : formatValue(Math.abs(delta), unit);
 }
 
@@ -46,8 +59,8 @@ export function formatPct(pct: number | null, unit: Unit): string | null {
 }
 
 /** Flat also covers a change too small to show at the precision on screen. */
-export function direction(delta: number, unit: Unit): Direction {
-  if (!/[1-9]/.test(formatChange(delta, unit))) return "flat";
+export function direction(delta: number, unit: Unit, digits = 1): Direction {
+  if (!/[1-9]/.test(formatChange(delta, unit, digits))) return "flat";
   return delta < 0 ? "down" : "up";
 }
 
@@ -56,10 +69,14 @@ export const WORD: Record<Direction, string> = { down: "Down", up: "Up", flat: "
 export const scopeTitle = (facts: Facts): string =>
   `${facts.metric}${facts.region ? ` in ${facts.region}` : ""}, ${monthName(facts.focus.period)}`;
 
+export const factDigits = ({ focus, baseline }: Facts): number =>
+  rateDigits({ focus: focus.value, baseline: baseline.value });
+
 /** The change in words, split so the screen can weight its two halves differently. */
 export function changeParts(facts: Facts): { change: string; against: string } {
-  const way = direction(facts.delta, facts.unit);
-  const base = `${formatValue(facts.baseline.value, facts.unit)} in ${monthName(facts.baseline.period)}`;
+  const digits = factDigits(facts);
+  const way = direction(facts.delta, facts.unit, digits);
+  const base = `${formatValue(facts.baseline.value, facts.unit, digits)} in ${monthName(facts.baseline.period)}`;
   if (way === "flat") {
     return facts.delta === 0
       ? { change: "No change", against: `from ${base}` }
@@ -67,14 +84,14 @@ export function changeParts(facts: Facts): { change: string; against: string } {
   }
   const pct = formatPct(facts.delta_pct, facts.unit);
   return {
-    change: `${WORD[way]} ${formatChange(facts.delta, facts.unit)}${pct ? ` (${pct})` : ""}`,
+    change: `${WORD[way]} ${formatChange(facts.delta, facts.unit, digits)}${pct ? ` (${pct})` : ""}`,
     against: `against ${base}`,
   };
 }
 
 export function summary(facts: Facts): string {
   const { change, against } = changeParts(facts);
-  return `${scopeTitle(facts)}: ${formatValue(facts.focus.value, facts.unit)}. ${change} ${against}.`;
+  return `${scopeTitle(facts)}: ${formatValue(facts.focus.value, facts.unit, factDigits(facts))}. ${change} ${against}.`;
 }
 
 /** One clause per line, for reading. The query is the same: only spaces become line breaks. */

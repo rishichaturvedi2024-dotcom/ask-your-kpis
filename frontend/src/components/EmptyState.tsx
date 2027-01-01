@@ -37,6 +37,13 @@ export function EmptyState({ health, onPick }: Props) {
           Start with one of these, or type your own
         </h2>
         {notice && <p className="notice">{notice}</p>}
+        {health && health !== "failed" && health.writer === "rules" && (
+          <p className="prose">
+            This is the online demo. The company and its numbers are made up. Fixed rules write the
+            query here, where the full app uses an AI model, so plain questions work best. The app
+            does not store your questions.
+          </p>
+        )}
         <Examples onPick={onPick} />
       </section>
       <div className="side-col">

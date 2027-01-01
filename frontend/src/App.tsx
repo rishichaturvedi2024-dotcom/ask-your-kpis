@@ -7,15 +7,16 @@ import { Loading } from "./components/Loading";
 import { NotCovered } from "./components/NotCovered";
 import { PROBLEM_TITLE, ProblemView } from "./components/ProblemView";
 import { summary } from "./format";
-import type { Health } from "./types";
+import type { Health, Writer } from "./types";
 import { useAsk, type Pending, type Shown } from "./useAsk";
 
 export function App({ client }: { client: Client }) {
   const [question, setQuestion] = useState("");
   const [blocked, setBlocked] = useState(false);
   const [cancelled, setCancelled] = useState(false);
-  const { shown, pending, ask, runFollowup, cancel } = useAsk(client);
+  const { shown, pending, ask, runFollowup, cancel, showEarlier } = useAsk(client);
   const health = useHealth(client, shown);
+  const writer = health && health !== "failed" ? health.writer : undefined;
   const box = useRef<HTMLTextAreaElement>(null);
   const main = useRef<HTMLElement>(null);
 
@@ -70,6 +71,7 @@ export function App({ client }: { client: Client }) {
           <Loading
             key={pending.id}
             pending={pending}
+            writer={writer}
             onCancel={() => {
               setCancelled(true);
               cancel();
@@ -84,12 +86,14 @@ export function App({ client }: { client: Client }) {
             failed={question.trim() === shown.question ? null : shown.question}
             onRetry={() => submit(shown.question)}
             onEdit={() => box.current?.focus()}
+            onEarlier={shown.earlier ? showEarlier : undefined}
           />
         ) : shown.answer.facts ? (
           <AnswerView
             shown={shown}
             facts={shown.answer.facts}
             draft={question}
+            writer={writer}
             modelName={health === "failed" ? undefined : health?.model_name}
             onRunFollowup={(followup) => {
               setCancelled(false);
@@ -102,19 +106,30 @@ export function App({ client }: { client: Client }) {
       </main>
       <footer className="page foot">
         <p>
-          A model writes the query and the hypothesis. Code calculates every number. All data is
-          synthetic.
+          {writer === "rules"
+            ? "Online demo: fixed rules write the query and the hypothesis, where the full app uses an AI model."
+            : "A model writes the query and the hypothesis."}{" "}
+          Code calculates every number. All data is synthetic.
         </p>
       </footer>
       <p role="status" className="sr-only">
-        {announcement(pending, shown, cancelled)}
+        {announcement(pending, shown, cancelled, writer)}
       </p>
     </>
   );
 }
 
-function announcement(pending: Pending | null, shown: Shown, cancelled: boolean): string {
-  if (pending) return "Working on your question. This can take a minute.";
+function announcement(
+  pending: Pending | null,
+  shown: Shown,
+  cancelled: boolean,
+  writer: Writer | undefined,
+): string {
+  if (pending) {
+    return writer === "rules"
+      ? "Working on your question."
+      : "Working on your question. This can take a minute.";
+  }
   if (cancelled) return "Cancelled. Your question is still in the box.";
   if (shown.kind === "empty") return "";
   const problem = shown.kind === "problem" ? shown.problem : shown.followupProblem;

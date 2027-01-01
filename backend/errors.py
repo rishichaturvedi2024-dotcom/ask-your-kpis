@@ -34,7 +34,7 @@ ERRORS: dict[ErrorCode, tuple[int, str]] = {
     "rate_limited": (429, "The model provider is asking for a pause. Wait a minute and try again."),
     "session_limit": (
         429,
-        "This session has used all its questions. Restart the app to ask more.",
+        "This session has used all its questions. Open the page in a new tab to ask more.",
     ),
     "db_down": (503, "The database is not responding. Start MySQL, then ask again."),
     "followup_gone": (410, "This follow-up has already run or has expired. Ask a new question."),

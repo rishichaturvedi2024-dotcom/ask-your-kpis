@@ -1,3 +1,5 @@
+import time
+
 import pytest
 
 from backend.errors import Rejected, UnsafeSql
@@ -230,3 +232,21 @@ def test_safe_sql_that_would_mislead_is_sent_back(sql, kwargs):
     with pytest.raises(Rejected) as error:
         shape(sql, **kwargs)
     assert error.value.code == "bad_model_output"
+
+
+@pytest.mark.parametrize("join", ["JOIN", "LEFT JOIN", "STRAIGHT_JOIN", "JOIN LATERAL"])
+def test_many_joins_are_refused_before_they_are_parsed(join):
+    """The parser doubles its time with each join: 30 of them would take hours."""
+    started = time.monotonic()
+    with pytest.raises(UnsafeSql):
+        check_sql("SELECT SUM(revenue) AS value FROM kpi_monthly" + f" {join} kpi_monthly" * 60)
+    assert time.monotonic() - started < 1
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["1e * SUM(refunds)", "COALESCE(SUM(revenue), 1e9999999999999999999999)", "YEAR(`` month)"],
+)
+def test_odd_input_is_refused_and_does_not_crash(value):
+    with pytest.raises(UnsafeSql):
+        check_sql(f"SELECT {value} AS value FROM kpi_monthly")  # noqa: S608

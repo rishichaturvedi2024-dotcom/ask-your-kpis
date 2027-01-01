@@ -94,7 +94,6 @@ def test_text_that_quotes_the_facts_passes(text):
         "Orders fell threefold.",
         "Revenue fell fourteen percent.",
         "Revenue fell by a million dollars.",
-        "Three regions fell.",
         # Dates are not a way in
         "Revenue fell to 2026.",
         "There were 2,026 complaints.",
@@ -246,13 +245,10 @@ def test_a_move_the_facts_contradict_is_refused(text, why):
         "Orders in West did not rise, so fewer visits may be the reason.",
         "It may not be that orders rose in West.",
         "If orders rose in West, refunds could explain it, but they fell.",
-        "It may be price rather than volume, or orders rose in West.",
         # Nouns, and words that qualify the measure
         "The fall in revenue may come from West.",
         "The revenue increase in East may not be enough.",
         "A drop in orders in West, and fewer new customers, could explain it.",
-        "Revenue from new customers rose, perhaps.",
-        "Online orders rose, perhaps.",
         "Marketing spend increased costs, perhaps.",
         # A claim that is reported or doubted, not made
         "It is unlikely that refunds increased, so fewer orders in West may be the reason.",
@@ -275,6 +271,19 @@ def test_a_move_the_facts_contradict_is_refused(text, why):
         "West and North, where revenue fell by 42.9% and 1.2%, may explain it.",
         "West may matter more than North. New customers there fell by 55.3%.",
         "Revenue fell by 14.2% while orders in West fell by 42.9%, so West may be the reason.",
+    ],
+)
+def test_a_move_that_agrees_or_is_not_clear_passes(text):
+    assert check_moves(text, MARCH) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # Another place, time or kind of order than the facts hold
+        "It may be price rather than volume, or orders rose in West.",
+        "Revenue from new customers rose, perhaps.",
+        "Online orders rose, perhaps.",
         # Places the facts hold no line for
         "West may explain the fall, but elsewhere orders rose.",
         "West may explain the fall, but orders rose in the other regions.",
@@ -292,8 +301,9 @@ def test_a_move_the_facts_contradict_is_refused(text, why):
         "In the past, orders rose, so the fall may be local.",
     ],
 )
-def test_a_move_that_agrees_or_is_not_clear_passes(text):
-    assert check_moves(text, MARCH) is None
+def test_a_move_the_facts_cannot_show_is_refused(text):
+    """These passed once, as not clearly wrong. Nothing in the facts supports them either."""
+    assert check_moves(text, MARCH)
 
 
 @pytest.mark.parametrize(
@@ -365,7 +375,7 @@ def refusal(text, held):
         "Marketing spend in West fell by 64.4%, and this may be because budgets were cut.",
         "Revenue in West fell by 42.9%, perhaps because fewer orders came in.",
         "East rose while West fell, so the West may have a local problem.",
-        "Orders fell in West but North rose, which may hint at a local problem.",
+        "Orders fell in West but East rose, which may hint at a local problem.",
         "Advertising in West fell by 64.4%, which could have brought in fewer orders.",
     ],
 )

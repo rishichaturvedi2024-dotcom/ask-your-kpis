@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { answer, average, flat, rate, zeroBaseline } from "./dev/fixtures";
-import { changeParts, direction, formatChange, formatPct, formatTick, formatValue, monthName, sqlLines, summary, tickDigits } from "./format";
+import { changeParts, direction, rateDigits, formatChange, formatPct, formatTick, formatValue, monthName, sqlLines, summary, tickDigits } from "./format";
 import { niceScale } from "./scale";
 
 describe("formatValue", () => {
@@ -12,6 +12,10 @@ describe("formatValue", () => {
     [9620, "count", "9,620"],
     [0.43, "count", "0.43"],
     [3.29, "percent", "3.3%"],
+    // A small ratio, such as orders for each dollar of marketing spend.
+    [0.00925, "count", "0.00925"],
+    [0.0518, "count", "0.0518"],
+    [0.05, "currency", "$0.05"],
   ] as const)("%s as %s is %s", (value, unit, text) => {
     expect(formatValue(value, unit)).toBe(text);
   });
@@ -62,6 +66,23 @@ describe("changes", () => {
     expect(direction(-0.02, "percent")).toBe("flat");
     expect(direction(0.004, "currency")).toBe("flat");
     expect(direction(-0.01, "currency")).toBe("down");
+  });
+
+  it("shows a small ratio that moved as moved", () => {
+    expect(direction(-0.0004, "count")).toBe("down");
+    expect(formatChange(-0.0004, "count")).toBe("0.0004");
+  });
+
+  it("gives a rate a second decimal when one would not add up", () => {
+    expect(rateDigits({ focus: 2.96, baseline: 3.04 })).toBe(2); // 3.0% from 3.0%, down 0.1
+    expect(rateDigits({ focus: 3.29, baseline: 2.93 })).toBe(1);
+    const facts = {
+      ...rate.facts!,
+      focus: { period: "2026-03", value: 2.96 },
+      baseline: { period: "2026-02", value: 3.04 },
+      delta: -0.08,
+    };
+    expect(summary(facts)).toContain("2.96%. Down 0.08 points against 3.04%");
   });
 
   it("puts each result into one sentence", () => {

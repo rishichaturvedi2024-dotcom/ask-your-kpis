@@ -4,6 +4,8 @@ import re
 from difflib import SequenceMatcher
 
 from backend.hypothesis import MONTH_NAME, MONTHS
+from backend.spelling import is_a_real_word
+from backend.wording import without_look_alikes
 
 # No letter may follow, or "decrease" and "marketing" would count as months. "Mar2026" is fine.
 NAMES_A_MONTH = re.compile(rf"\b{MONTH_NAME}(?![^\W\d_])", re.IGNORECASE)
@@ -30,22 +32,15 @@ _YEAR = re.compile(
 )
 # These compare one month with the same month a year earlier.
 _YEAR_APART = re.compile(
-    r"\byear[ -](?:over|on)[ -]year\b|\b(?:a|one|1) year (?:ago|earlier|before)\b", re.IGNORECASE
+    r"\byear[ -](?:over|on)[ -]year\b|\b(?:a|one|1) year (?:ago|back|earlier|before)\b"
+    r"|\bprior[ -]year\b|\bannual (?:change|growth)\b",
+    re.IGNORECASE,
 )
 # 2026-03, 03/2026, "month 3" and "last month".
 _OTHER_MONTH = re.compile(
     r"\b20\d\d[-/.](?:0?[1-9]|1[0-2])\b|\b(?:0?[1-9]|1[0-2])[-/.]20\d\d\b"
     r"|\bmonth (?:0?[1-9]|1[0-2])\b"
     r"|\b(?:this|last|latest|past|previous|current|same|most recent) month\b",
-    re.IGNORECASE,
-)
-# "May" and "march" as verbs: "may have dropped", "may I see", "why may orders", "march on in 2026".
-# "Did May have", "May has" and "is March ahead of" are months.
-_VERB = re.compile(
-    r"(?<!did )(?<!does )(?<!is )(?<!was )(?<!in )(?<!for )"
-    r"\bmay (?:have|be|not|also(?! has)|i|we|you|they|it|explain|account)\b"
-    r"|\b(?:why|how|what|who|which) (?-i:may)\b(?! 20\d\d)"
-    r"|\bmarch (?:on|ahead|upwards?|downwards?) in 20\d\d\b",
     re.IGNORECASE,
 )
 _WORD = re.compile(r"[^\W\d_]+")
@@ -60,23 +55,42 @@ _RUN = re.compile(
     r"(?! (?:ago|earlier|before|prior|previously))"
     r"|\b(?:last|past|previous|recent|latest|coming|trailing|all(?: the)?) months\b"
     r"|\b(?:every|each|by|per) month\b"
-    r"|\bmonth[ -](?:by|to)[ -](?:month|date)\b|\b(?:first|second|last) half\b|\bh[12] ?20\d\d\b"
-    r"|\ball[ -]time\b",
+    r"|\bmonth[ -](?:by|to)[ -](?:month|date)\b|\b(?:first|second|last)[ -]half\b"
+    r"|\bh[12](?: ?20\d\d)?\b|\b[12]h(?:20)?\d\d\b"
+    rf"|\byears? to (?:date|{MONTH_NAME})\b|\byear-to-date\b|\b{MONTH_NAME} fy ?\d\d\b"
+    r"|\ball[ -]time\b|\b(?:qoq|wow|ttm|ltm|ytd|mtd|qtd)\b"
+    rf"|\bup (?:to|until) (?:the end of )?{MONTH_NAME}\b",
     re.IGNORECASE,
 )
 _DAY = r"(?:0?[1-9]|[12]\d|3[01])"
 _SHORT = re.compile(
-    r"\b(?:weeks?|weekly|weekends?|fortnights?|daily|yesterday|today|tomorrow|(?:mon|tues|wednes"
-    r"|thurs|fri|satur|sun)days?)\b|\b(?<!these )(?<!to )days?\b(?! to day)"
-    rf"|(?<![\d.,/$-]){_DAY}(?:st|nd|rd|th)?(?: of)? {MONTH_NAME}\b"
+    r"\b(?:weeks?|weekly|weekends?|fortnights?|daily|yesterday|today|tomorrow"
+    r"|this (?:morning|afternoon|evening)|tonight|(?:(?<!cyber )mon|tues|wednes|thurs"
+    r"|(?<!black )(?<!good )fri|satur|(?<!easter )sun)days?)\b"
+    r"|\b(?<!these )(?<!to )days?\b(?! to day)"
+    rf"|(?<![\d.,/$-]){_DAY}(?:st|nd|rd|th)?(?: of)?[ -]{MONTH_NAME}\b"
+    rf"|(?<![\d.,/$-]){_DAY}[/.-]{_DAY}[/.-](?:20)?\d\d\b"
     rf"|\b{MONTH_NAME}\.? (?:the )?{_DAY}(?:st|nd|rd|th)?\b(?![/-])"
-    r"|\b20\d\d-(?:0[1-9]|1[0-2])-\d\d\b",
+    r"|\b20\d\d[-/](?:0?[1-9]|1[0-2])[-/]\d\d?\b|\bthe \d\d?(?:st|nd|rd|th)\b"
+    r"|\b(?:per|an|each|every) hour\b|\bhourly\b",
+    re.IGNORECASE,
+)
+
+
+# "Did Valentine's Day help revenue in February" and "the weekly report says" ask about a month.
+_ASIDE = re.compile(
+    r"\b(?:valentine'?s?|mother'?s|father'?s|boxing|bank holiday|labou?r|singles'?|new year'?s) "
+    r"(?:day|eve|weekend)\b|\b(?:weekly|daily|quarterly|annual|yearly) (?:report|meeting|review"
+    r"|call|update|email|newsletter)\b|\bfor the first time (?:in|since) (?:[\w-]+ ){1,2}"
+    r"(?:months|years)\b|\bfirst time in (?:[\w-]+ ){1,2}(?:months|years)\b",
     re.IGNORECASE,
 )
 
 
 def asks_for_a_longer_period(question: str) -> bool:
     """True for days, weeks, quarters and runs of months, or for a year when no month is named."""
+    if _names_a_month(question):
+        question = _ASIDE.sub(" ", question)
     if _RUN.search(question) or _SHORT.search(question):
         return True
     names_a_month = _names_a_month(question)
@@ -90,7 +104,7 @@ def asks_for_a_longer_period(question: str) -> bool:
 
 def with_plain_months(question: str) -> str:
     """The question without "may" and "march" as verbs, and with month names spelled right."""
-    text = " ".join(_VERB.sub(" ", question.replace("\u2019", "'")).split())
+    text = without_look_alikes(question.replace("\u2019", "'"))
     return _WORD.sub(lambda match: _misspelled_month(match.group()) or match.group(), text)
 
 
@@ -102,6 +116,8 @@ def _names_a_month(question: str) -> bool:
 def _misspelled_month(word: str) -> str | None:
     """The month meant by "febuary" or "marhc". None for "match" and "many"."""
     word = word.lower()
+    if is_a_real_word(word):
+        return None
     for name in MONTHS:
         month = name.lower()
         if month != "may" and word[0] == month[0]:

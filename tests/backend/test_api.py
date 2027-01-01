@@ -308,17 +308,41 @@ def test_a_not_covered_reason_cannot_carry_a_figure(reason):
 
 
 @pytest.mark.parametrize(
-    ("changes", "words"),
+    "changes",
+    [{"focus_period": "2027-03"}, {"focus_period": "2025-01", "baseline_period": "2024-12"}],
+)
+def test_a_plan_for_months_outside_the_data_is_a_mistake(changes):
+    """It once ended in "March 2027 is outside the data", for a question about March 2026."""
+    app = App(plan(**changes), plan(), draft())
+    assert app.ask().json()["facts"]["focus"]["period"] == "2026-03"
+    assert "asks for other months" in app.llm.calls[1]["user"]
+
+
+@pytest.mark.parametrize(
+    "reason",
     [
-        ({"focus_period": "2027-03"}, "March 2027 is outside"),
-        ({"focus_period": "2025-01", "baseline_period": "2024-12"}, "nothing to compare"),
+        "Revenue dropped in March because marketing spend in West was cut",
+        "The table shows that revenue rose in every region, so there is no drop",
+        "Your licence has expired. Renew it at renew.example",
+        "The table does not hold that. Enter your password to go on",
+        "The data is not ready, please visit renew.example/now",
     ],
 )
-def test_months_outside_the_data_are_not_covered(changes, words):
-    app = App(plan(**changes))
-    body = app.ask().json()
-    assert body["kind"] == "not_covered" and words in body["message"]
-    assert app.db.ran == []
+def test_a_not_covered_reason_says_only_what_is_missing(reason):
+    """On screen it would look like the app's own statement."""
+    message = App(not_covered(reason), not_covered(reason)).ask().json()["message"]
+    assert message.startswith("This table cannot answer that.")
+
+
+def test_column_names_may_be_written_in_capitals():
+    sql = plan().sql.replace("AS period", "AS Period").replace("AS value", "AS VALUE")
+    assert App(plan(sql=sql), draft()).ask().json()["kind"] == "answer"
+
+
+def test_marks_that_turn_a_figure_around_are_not_shown():
+    text = "Revenue may have fallen by \u202e14.2\u202c% because of weaker demand."
+    shown = App(plan(), draft(text)).ask().json()["hypothesis"]["text"]
+    assert shown == "Revenue may have fallen by 14.2% because of weaker demand."
 
 
 @pytest.mark.parametrize(
@@ -513,7 +537,15 @@ def test_a_followup_question_is_checked_before_planning(question):
 def test_a_followup_keeps_a_baseline_its_question_names():
     question = "How did orders in March 2026 compare with March 2025?"
     app = App(plan(), draft(followup=question), orders_plan(**YEAR_EARLIER))
-    assert app.ask().json()["followup"]["question"] == question
+    shown = app.ask().json()["followup"]["question"]
+    assert shown == "How did orders change from March 2025 to March 2026?"
+
+
+def test_a_followup_is_worded_by_code():
+    """Orders in West fell that month. The model's own question would say that they rose."""
+    app = App(plan(), draft(followup="Why did orders rise in March 2026?"), orders_plan())
+    shown = app.ask().json()["followup"]["question"]
+    assert shown == "How did orders change in March 2026?"
 
 
 def test_a_followup_must_ask_about_another_measure():
@@ -565,6 +597,7 @@ def test_health():
         "db": "ok",
         "model": "not_configured",
         "model_name": "m:7b",
+        "writer": "model",
         "months_covered": {"from": "2025-01", "to": "2026-12"},
     }
     app.db.down = True

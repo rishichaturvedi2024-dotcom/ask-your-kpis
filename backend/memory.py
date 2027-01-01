@@ -6,7 +6,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Protocol
 
 from backend.contracts import SqlPlan
 from backend.errors import AppError
@@ -39,6 +39,20 @@ class Pending:
     sql: str
     expires_at: float
     rows: list[dict[str, Any]] | None = None  # what the query returned, once it has run
+
+
+class Followups(Protocol):
+    def add(self, question: str, plan: SqlPlan, sql: str) -> str:
+        """Offer a checked follow-up and return its id."""
+
+    def question(self, followup_id: str) -> str | None:
+        """The question behind an id, without using it up."""
+
+    def take(self, followup_id: str) -> Pending:
+        """What to run, or AppError followup_gone."""
+
+    def put_back(self, followup_id: str, item: Pending) -> None:
+        """Keep an item that could not finish."""
 
 
 class PendingFollowups:
