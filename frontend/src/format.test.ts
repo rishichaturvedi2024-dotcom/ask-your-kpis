@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { answer, average, flat, rate, zeroBaseline } from "./dev/fixtures";
-import { changeParts, direction, formatChange, formatPct, formatTick, formatValue, monthName, summary } from "./format";
+import { changeParts, direction, formatChange, formatPct, formatTick, formatValue, monthName, sqlLines, summary } from "./format";
 import { niceScale } from "./scale";
 
 describe("formatValue", () => {
@@ -14,6 +14,26 @@ describe("formatValue", () => {
     [3.29, "percent", "3.3%"],
   ] as const)("%s as %s is %s", (value, unit, text) => {
     expect(formatValue(value, unit)).toBe(text);
+  });
+});
+
+describe("sqlLines", () => {
+  it("puts one clause on each line and changes nothing but spaces", () => {
+    const sql = answer.followup!.sql;
+    const lines = sqlLines(sql).split("\n");
+    expect(lines.map((line) => line.split(" ")[0])).toEqual(
+      ["SELECT", "FROM", "WHERE", "AND", "GROUP", "ORDER", "LIMIT"],
+    );
+    expect(lines.join(" ")).toBe(sql);
+  });
+
+  it("leaves quoted values and BETWEEN alone", () => {
+    const sql = "SELECT 'a AND b FROM c' WHERE month BETWEEN '2025-01-01' AND '2026-01-01' AND region = 'West'";
+    expect(sqlLines(sql).split("\n")).toEqual([
+      "SELECT 'a AND b FROM c'",
+      "WHERE month BETWEEN '2025-01-01' AND '2026-01-01'",
+      "AND region = 'West'",
+    ]);
   });
 });
 

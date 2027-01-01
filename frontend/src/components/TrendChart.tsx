@@ -19,6 +19,8 @@ const LEFT = GUTTER + 14;
 const RIGHT = 18;
 const AXIS = 46;
 const LABEL_GAP = 36;
+/** Below this distance the front, the ring and the dot would touch, so all three shrink. */
+const TIGHT = 44;
 
 interface Point extends PeriodValue {
   x: number;
@@ -97,6 +99,7 @@ function Plot({ facts, scale }: { facts: Facts; scale: Scale }) {
   const last = points.length - 1;
   const focus = points.find((point) => point.period === facts.focus.period);
   const baseline = points.find((point) => point.period === facts.baseline.period);
+  const tight = !!focus && !!baseline && Math.abs(focus.x - baseline.x) < TIGHT;
   const focusIndex = focus ? points.indexOf(focus) : last;
   const shown = active === null ? undefined : points[active];
   const read = points[active ?? focusIndex]!;
@@ -159,8 +162,8 @@ function Plot({ facts, scale }: { facts: Facts; scale: Scale }) {
           />
         )}
         {shown && <path className="cursor" d={`M${shown.x} ${top}V${bottom}`} />}
-        {baseline && <circle className="dot-baseline" cx={baseline.x} cy={baseline.y} r={6} />}
-        {focus && <circle className={`dot-${way}`} cx={focus.x} cy={focus.y} r={8} />}
+        {baseline && <circle className="dot-baseline" cx={baseline.x} cy={baseline.y} r={tight ? 4 : 6} />}
+        {focus && <circle className={`dot-${way}`} cx={focus.x} cy={focus.y} r={tight ? 5.5 : 8} />}
         {shown && <circle className="dot-active" cx={shown.x} cy={shown.y} r={6} />}
       </svg>
       <div
@@ -272,8 +275,11 @@ function Front({ way, focus, baseline, points, spans, top, bottom, label }: Fron
   const [left, right] = focus.x < baseline.x ? [focus, baseline] : [baseline, focus];
   const middle = (left.x + right.x) / 2;
   const labelWidth = label.length * 8.5;
+  const tight = right.x - left.x < TIGHT;
+  const half = tight ? 5.5 : 8;
+  const rise = half * 0.8 * (way === "down" ? 1 : -1);
   const mark = (x: number, y: number) =>
-    way === "down" ? `M${x - 8} ${y - 6}h16l-8 13z` : `M${x - 8} ${y + 6}h16l-8 -13z`;
+    `M${x - half} ${y - rise}h${half * 2}l${-half} ${rise * 2}z`;
 
   if (spans) {
     // The months are apart, so the front covers the whole stretch and claims no breaking point.
@@ -301,7 +307,8 @@ function Front({ way, focus, baseline, points, spans, top, bottom, label }: Fron
   const crossing = (focus.y + baseline.y) / 2;
   const marks: string[] = [];
   for (let y = top + 14; y < bottom - 8; y += 40) {
-    if (Math.abs(y - crossing) > 18) marks.push(mark(middle, y));
+    const near = tight ? [crossing, left.y, right.y] : [crossing];
+    if (near.every((other) => Math.abs(y - other) > 18)) marks.push(mark(middle, y));
   }
   // The label sits on the earlier side, at the end of the front with the most room.
   const onLeft = middle - labelWidth - 16 > GUTTER;

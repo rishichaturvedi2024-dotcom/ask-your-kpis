@@ -77,6 +77,23 @@ export function summary(facts: Facts): string {
   return `${scopeTitle(facts)}: ${formatValue(facts.focus.value, facts.unit)}. ${change} ${against}.`;
 }
 
+/** One clause per line, for reading. The query is the same: only spaces become line breaks. */
+export function sqlLines(sql: string): string {
+  let inBetween = false;
+  return sql.replace(
+    /'(?:[^']|'')*'|\bBETWEEN\b| (?=(FROM|WHERE|AND|GROUP BY|ORDER BY|LIMIT)\b)/g,
+    (found, clause?: string) => {
+      if (found === "BETWEEN") inBetween = true;
+      if (!clause) return found;
+      if (clause === "AND" && inBetween) {
+        inBetween = false;
+        return found;
+      }
+      return "\n";
+    },
+  );
+}
+
 /** Short axis label. Ticks are round numbers, so four decimals never hide a digit. */
 export function formatTick(value: number, unit: Unit): string {
   const size = Math.abs(value);

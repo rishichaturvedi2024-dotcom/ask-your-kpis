@@ -242,6 +242,7 @@ ul {
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   gap: 36px 56px;
   align-items: start;
 }
@@ -254,7 +255,7 @@ ul {
 div.side-col {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 28px;
+  gap: 22px;
 }
 
 .main-col {
@@ -264,6 +265,11 @@ div.side-col {
 /* Holds the column when there is nothing to put on its left. */
 .grid > .side-col {
   grid-column: -2;
+}
+
+/* The right column runs past the chart, so the table can follow the chart directly. */
+.answer > .side-col {
+  grid-row: 1 / span 2;
 }
 
 .lead {
@@ -492,7 +498,7 @@ div.side-col {
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
-  min-height: 42px;
+  min-height: 39px;
   border-top: 1px solid var(--line);
 }
 
@@ -602,13 +608,37 @@ tbody th {
 /* Disclosure and SQL */
 
 .disclosure summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   width: fit-content;
+  list-style: none;
   padding-block: 10px;
   font-weight: 600;
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 4px;
   cursor: pointer;
+}
+
+.disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+/* Drawn, not the browser's solid triangle: here a solid triangle always means a rise or a fall. */
+.disclosure summary::before {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-inline: 1px 2px;
+  border: solid currentColor;
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(-45deg);
+}
+
+.disclosure[open] > summary::before {
+  transform: translateY(-2px) rotate(45deg);
 }
 
 .disclosure summary:hover {
@@ -625,6 +655,14 @@ pre {
   font: 400 0.9375rem/1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+pre code {
+  font: inherit;
+}
+
+.literal {
+  white-space: nowrap;
 }
 
 .sql-head {
@@ -650,11 +688,15 @@ pre {
 }
 
 .followup > .button {
-  margin-top: 16px;
+  margin-top: 12px;
 }
 
 .followup > .small {
   margin-top: 8px;
+}
+
+.followup > .disclosure {
+  margin-top: 6px;
 }
 
 .notice {
@@ -833,6 +875,7 @@ pre {
 
   .grid > .side-col {
     grid-column: 1;
+    grid-row: auto;
   }
 }
 

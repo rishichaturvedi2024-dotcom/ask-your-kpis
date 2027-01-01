@@ -35,6 +35,9 @@ export function AnswerView({ shown, facts, modelName, onRunFollowup }: Props) {
       <div className="side-col">
         <Regions facts={facts} />
         <Guess hypothesis={answer.hypothesis} modelName={modelName} />
+        {answer.followup && (
+          <FollowupOffer shown={shown} followup={answer.followup} onRun={onRunFollowup} />
+        )}
         {answer.sql && (
           <SqlBlock
             title="Show the SQL behind this answer"
@@ -44,9 +47,6 @@ export function AnswerView({ shown, facts, modelName, onRunFollowup }: Props) {
         )}
       </div>
       {facts.drivers.length > 0 && <Drivers facts={facts} />}
-      {answer.followup && (
-        <FollowupOffer shown={shown} followup={answer.followup} onRun={onRunFollowup} />
-      )}
     </div>
   );
 }
@@ -81,11 +81,16 @@ function Regions({ facts }: { facts: Facts }) {
     <section>
       <h2>Where it moved</h2>
       {moves.length > 1 ? (
-        <ul className="regions">
-          {moves.map((move) => (
-            <Region key={move.segment} move={move} unit={facts.unit} most={most} />
-          ))}
-        </ul>
+        <>
+          <p className="small">
+            Each region against its own {monthName(facts.baseline.period)} figure.
+          </p>
+          <ul className="regions">
+            {moves.map((move) => (
+              <Region key={move.segment} move={move} unit={facts.unit} most={most} />
+            ))}
+          </ul>
+        </>
       ) : (
         <p>{noSplit(facts)}</p>
       )}
@@ -238,7 +243,7 @@ function FollowupOffer({
 }) {
   const problem = shown.followupProblem;
   return (
-    <section className="side-col followup">
+    <section className="followup">
       <h2>Suggested follow-up</h2>
       <p className="followup-question">{followup.question}</p>
       {problem && (
@@ -249,16 +254,6 @@ function FollowupOffer({
           <p>{problem.message}</p>
         </div>
       )}
-      <SqlBlock
-        title="SQL for this follow-up"
-        sql={followup.sql}
-        note={
-          shown.followupState === "ready"
-            ? "Written by a model and checked by code. Not run yet."
-            : "Written by a model and checked by code."
-        }
-        open
-      />
       {shown.followupState === "ready" && (
         <>
           <button type="button" className="button" onClick={() => onRun(followup)}>
@@ -273,6 +268,16 @@ function FollowupOffer({
           It cannot be run again. To get its answer, type the question in the box above.
         </p>
       )}
+      <SqlBlock
+        title="SQL for this follow-up"
+        sql={followup.sql}
+        note={
+          shown.followupState === "ready"
+            ? "Written by a model and checked by code. Not run yet."
+            : "Written by a model and checked by code."
+        }
+        open
+      />
     </section>
   );
 }

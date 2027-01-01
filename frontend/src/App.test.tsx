@@ -124,7 +124,7 @@ describe("answer", () => {
   it("reads number, change, where, guess, and announces the result", async () => {
     await show(fixtures.answer);
     const text = document.querySelector("main")!.textContent!;
-    const order = ["$863,884", "Down $143,180 (14.2%)", "Where it moved", "Hypothesis, not a measurement", "What else moved"];
+    const order = ["$863,884", "Down $143,180 (14.2%)", "Where it moved", "against its own February 2026 figure", "Hypothesis, not a measurement", "Suggested follow-up", "Show the SQL behind this answer", "What else moved"];
     const places = order.map((part) => text.indexOf(part));
     expect(places).not.toContain(-1);
     expect(places).toEqual([...places].sort((a, b) => a - b));
@@ -146,7 +146,8 @@ describe("answer", () => {
 
   it("keeps the SQL one step away and copies it", async () => {
     const { user } = await show(fixtures.bare);
-    const sql = screen.getByText(fixtures.bare.sql!);
+    const sql = document.querySelector("pre")!;
+    expect(sql).toHaveTextContent(fixtures.bare.sql!);
     expect(sql).not.toBeVisible();
     await user.click(screen.getByText("Show the SQL behind this answer"));
     expect(sql).toBeVisible();
@@ -225,7 +226,10 @@ describe("follow-up", () => {
     const { runFollowup, user } = await show(fixtures.answer);
     const { question, sql, id } = fixtures.answer.followup!;
     expect(screen.getByText(question)).toBeVisible();
-    expect(screen.getByText(sql)).toBeVisible();
+    const shownSql = screen.getAllByLabelText("SQL query").find((block) => block.closest("details")!.open)!;
+    expect(shownSql).toBeVisible();
+    expect(shownSql).toHaveTextContent(sql);
+    expect(run().compareDocumentPosition(shownSql)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(runFollowup).not.toHaveBeenCalled();
     await user.click(run());
     expect(runFollowup).toHaveBeenCalledExactlyOnceWith(id, expect.any(AbortSignal));

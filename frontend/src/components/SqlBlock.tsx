@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { sqlLines } from "../format";
 
 interface Props {
   title: string;
@@ -29,7 +30,20 @@ export function SqlBlock({ title, sql, note, open = false }: Props) {
         </button>
       </div>
       <pre tabIndex={0} aria-label="SQL query">
-        <code>{sql}</code>
+        <code>
+          {sqlLines(sql)
+            .split(/('(?:[^']|'')*')/)
+            .map((part, i) =>
+              // Every second part is a quoted value, which must not break across lines.
+              i % 2 ? (
+                <span className="literal" key={i}>
+                  {part}
+                </span>
+              ) : (
+                part
+              ),
+            )}
+        </code>
       </pre>
       <p role="status" className="small">
         {status}
