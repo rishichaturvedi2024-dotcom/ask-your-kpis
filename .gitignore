@@ -12,7 +12,7 @@ node_modules/
 dist/
 *.tsbuildinfo
 
-.mysql-data/
+mysql-data/
 *.log
 
 .impeccable/questions/

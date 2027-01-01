@@ -1,5 +1,7 @@
 """What kpi_reader can and cannot do, against the local MySQL server."""
 
+import socket
+
 import pymysql
 import pytest
 
@@ -16,6 +18,11 @@ def settings():
     loaded = load_settings()
     if not loaded.db_reader_password.get_secret_value():
         pytest.skip("no .env with DB_READER_PASSWORD")
+    # Checked once here, so a stopped server costs one short wait and not one per test.
+    try:
+        socket.create_connection((loaded.db_host, loaded.db_port), timeout=1).close()
+    except OSError:
+        pytest.skip("MySQL server is not reachable")
     return loaded
 
 
