@@ -24,7 +24,14 @@ from backend.contracts import (
 from backend.database import Database
 from backend.errors import AppError, Rejected
 from backend.facts import build_facts
-from backend.hypothesis import MONTH_NAME, MONTHS, check_caution, check_numbers, check_plain
+from backend.hypothesis import (
+    MONTH_NAME,
+    MONTHS,
+    check_caution,
+    check_moves,
+    check_numbers,
+    check_plain,
+)
 from backend.llm import BadModelOutput, LLMClient
 from backend.memory import PendingFollowups, SessionCounter
 from backend.metric import Metric
@@ -200,7 +207,11 @@ class Service:
             retry = f"\n\nYour last text was refused: {reason}." if reason else ""
             try:
                 draft = self._call(self._explainer, user + retry, HypothesisDraft, spent)
-                reason = check_numbers(draft.text, facts) or check_caution(draft.text)
+                reason = (
+                    check_numbers(draft.text, facts)
+                    or check_moves(draft.text, facts)
+                    or check_caution(draft.text)
+                )
             except Rejected as error:
                 reason = error.reason
             if reason is None:

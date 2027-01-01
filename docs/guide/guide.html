@@ -117,7 +117,7 @@ ol.story > li::before { content: counter(s); position: absolute; left: 0; top: .
 <tr><td><code>backend/metric.py</code></td><td>The label maker</td><td>Works out what a number really is, so orders are never labelled as revenue.</td></tr>
 <tr><td><code>backend/database.py</code></td><td>The filing clerk</td><td>Opens the cabinet, reads and closes it. The clerk's key cannot change anything.</td></tr>
 <tr><td><code>backend/facts.py</code></td><td>The accountant</td><td>Does all the sums. The helper is never allowed to.</td></tr>
-<tr><td><code>backend/hypothesis.py</code></td><td>The fact checker</td><td>Throws out a guess if it holds a number that is not in the facts.</td></tr>
+<tr><td><code>backend/hypothesis.py</code></td><td>The fact checker</td><td>Throws out a guess if it holds a number that is not in the facts, or clearly gets the facts wrong.</td></tr>
 <tr><td><code>backend/memory.py</code></td><td>The cloakroom</td><td>Keeps the suggested next question behind a ticket until you ask for it.</td></tr>
 <tr><td><code>backend/errors.py</code></td><td>The sign writer</td><td>Holds one clear message for each thing that can go wrong.</td></tr>
 <tr><td><code>backend/settings.py</code></td><td>The key keeper</td><td>The only one in the office who reads the passwords.</td></tr>
@@ -154,7 +154,7 @@ ol.story > li::before { content: counter(s); position: absolute; left: 0; top: .
 <li><b>The clerk opens the cabinet.</b> The clerk has 3 seconds and may bring back at most 200 rows.</li>
 <li><b>The accountant does the sums</b> and compares them with a second count of its own, in case the slip asked for the wrong thing.</li>
 <li><b>The helper makes a guess.</b> It sees only the accountant's facts.</li>
-<li><b>The checker reads the guess.</b> An invented number sends it back once, then into the bin. So does a "guess" that only repeats the facts.</li>
+<li><b>The checker reads the guess.</b> An invented number sends it back once, then into the bin. So does a clear mix-up, like "orders rose" when they fell, or a "guess" that only repeats the facts.</li>
 <li><b>You see it all.</b> If the guess went into the bin, you still get the numbers, with a note that there is no guess this time.</li>
 </ol>
 </section>
@@ -182,7 +182,7 @@ ol.story > li::before { content: counter(s); position: absolute; left: 0; top: .
 <tr><td>Orders</td><td class="n">3,476</td><td class="n">1,986</td><td class="n">-42.9%</td></tr>
 <tr><td>Churned customers (customers who left)</td><td class="n">172</td><td class="n">229</td><td class="n">+33.1%</td></tr>
 </table>
-<div class="guess"><div><h3>The helper's guess</h3><p>"Most of the revenue drop may come from the West, where it fell by 42.9%. New customers there fell by 55.3%, which could have left fewer people to order."</p><p>Both numbers are in the tables above, so the fact checker let it through. The words "may" and "could" matter. Two things that fall together do not prove that one caused the other.</p></div></div>
+<div class="guess"><div><h3>The helper's guess</h3><p>"Most of the revenue drop may come from the West, where it fell by 42.9%. New customers there fell by 55.3%, which could have left fewer people to order."</p><p>Both numbers are in the tables above, and both belong to the West, so the fact checker let it through. The words "may" and "could" matter. Two things that fall together do not prove that one caused the other.</p></div></div>
 </section>
 
 <section>
@@ -284,10 +284,10 @@ ol.story > li::before { content: counter(s); position: absolute; left: 0; top: .
 
 <section>
 <h2>12. How we know it works</h2>
-<p>A test is a tiny robot that tries one thing and checks the result. This project has <b>710</b> of them.</p>
+<p>A test is a tiny robot that tries one thing and checks the result. This project has <b>765</b> of them.</p>
 <table>
 <thead><tr><th style="width:27%">Inspectors</th><th class="n" style="padding-right:8mm">Tests</th><th>What they check</th></tr></thead>
-<tr><td>Office (backend)</td><td class="n" style="padding-right:8mm">497</td><td>Sums, labels, the guard, messages and every kind of failure</td></tr>
+<tr><td>Office (backend)</td><td class="n" style="padding-right:8mm">552</td><td>Sums, labels, the guard, messages and every kind of failure</td></tr>
 <tr><td>Attackers</td><td class="n" style="padding-right:8mm">107</td><td>Hostile slips and a fake helper that lies on purpose</td></tr>
 <tr><td>Filing cabinet</td><td class="n" style="padding-right:8mm">36</td><td>The made-up numbers, and that the read-only key really is read-only</td></tr>
 <tr><td>Page (frontend)</td><td class="n" style="padding-right:8mm">70</td><td>What you see, buttons, keyboard use and error screens</td></tr>
@@ -318,7 +318,7 @@ ol.story > li::before { content: counter(s); position: absolute; left: 0; top: .
 <tr><td><b>The helper is easy to swap.</b></td><td>There is one phone line to it. Change a setting, and a different helper picks up.</td></tr>
 </table>
 <h3>Four things to watch out for</h3>
-<div class="guess"><div><h3>1. A true number in the wrong place</h3><p>The checker knows whether a number is in the facts. It cannot yet tell if the guess gives the North a number that belongs to the West.</p></div></div>
+<div class="guess"><div><h3>1. A mix-up in a tricky sentence</h3><p>The checker catches plain mix-ups, like giving the North a number that belongs to the West. If a sentence is hard to read, the checker lets it through. So a mistake can still hide there.</p></div></div>
 <div class="guess"><div><h3>2. The helper is asleep</h3><p>If the Ollama app is closed, there are no answers. Open it, then ask again.</p></div></div>
 <div class="guess"><div><h3>3. It can be slow</h3><p>Most answers took 15 to 45 seconds on the laptop it was built on. The very first took over a minute, while the helper woke up.</p></div></div>
 <div class="guess"><div><h3>4. It answers one kind of question</h3><p>It compares one month with one other month. It turns away weeks, whole years and forecasts.</p></div></div>
@@ -334,7 +334,7 @@ ol.story > li::before { content: counter(s); position: absolute; left: 0; top: .
 <div class="qa"><p>Does any data leave the computer?</p><p>Not with the standard setup, because the model runs on the same computer. If you switch to an online model, your questions and the figures are sent to that company.</p></div>
 <div class="qa"><p>Why only one table?</p><p>One table can be locked down and tested thoroughly. More tables would mean more ways to be wrong.</p></div>
 <div class="qa"><p>Why a real MySQL database, and not a simple file?</p><p>MySQL can give the app its own login that is only able to read. A plain file has no such lock.</p></div>
-<div class="qa"><p>What would you improve next?</p><p>Teach the checker to notice when a true number is given to the wrong region. After that: saved questions, and downloading the figures as a spreadsheet file.</p></div>
+<div class="qa"><p>What would you improve next?</p><p>Teach the checker to read trickier sentences. Today it only notices a mix-up when the sentence is plain. After that: saved questions, and downloading the figures as a spreadsheet file.</p></div>
 </section>
 
 <section class="tight">

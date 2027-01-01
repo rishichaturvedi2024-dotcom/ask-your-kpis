@@ -189,6 +189,13 @@ def test_a_hypothesis_with_an_invented_figure_is_retried_once():
     assert "99%" in app.llm.calls[2]["user"]
 
 
+def test_a_hypothesis_that_contradicts_the_facts_is_retried_once():
+    wrong = "West may explain the fall, because marketing spend there increased."
+    app = App(plan(), draft(wrong), draft())
+    assert app.ask().json()["hypothesis"]["text"] == draft().text
+    assert "Marketing spend in West fell by 64.4%" in app.llm.calls[2]["user"]
+
+
 @pytest.mark.parametrize(
     "script",
     [
