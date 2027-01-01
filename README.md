@@ -76,12 +76,12 @@ Tests that need MySQL skip themselves when it is not running.
 | Tool | Where | Evidence |
 |---|---|---|
 | Spec Kit | `.specify/memory/constitution.md`, `specs/001-ask-your-kpis/` | One commit per stage in `git log` |
-| Copilot setup | `.github/copilot-instructions.md`, `.github/prompts/`, `.vscode/settings.json` | The files |
-| Hooks | `.github/hooks/` | `selftest.py` output. Screenshots from Copilot: to be added |
-| MCP | `.vscode/mcp.json`, server `kpi-mysql-readonly` | Transcript from Copilot: to be added |
-| Skill | `.github/skills/add-feature/` | Transcript from Copilot: to be added |
+| Copilot setup | `.github/copilot-instructions.md`, `.github/prompts/`, `.vscode/settings.json` | [Copilot obeys them](docs/COPILOT_EVIDENCE.md#instructions) |
+| Hooks | `.github/hooks/` | `selftest.py` output and [all four at work in Copilot](docs/COPILOT_EVIDENCE.md#hooks) |
+| MCP | `.vscode/mcp.json`, server `kpi-mysql-readonly` | [Copilot answers from the database](docs/COPILOT_EVIDENCE.md#mcp) |
+| Skill | `.github/skills/add-feature/` | [Copilot follows it](docs/COPILOT_EVIDENCE.md#skill) |
 
-[docs/COPILOT_EVIDENCE.md](docs/COPILOT_EVIDENCE.md) has the prompts that produce the missing evidence. This project was built with Claude Code.
+[docs/COPILOT_EVIDENCE.md](docs/COPILOT_EVIDENCE.md) has every prompt and screenshot. This project was built with Claude Code.
 
 ## Known limits
 

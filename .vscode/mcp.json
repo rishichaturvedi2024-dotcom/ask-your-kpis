@@ -1,22 +1,9 @@
 {
-  "inputs": [
-    { "type": "promptString", "id": "db_host", "description": "DB_HOST from .env", "default": "127.0.0.1" },
-    { "type": "promptString", "id": "db_port", "description": "DB_PORT from .env", "default": "3306" },
-    { "type": "promptString", "id": "db_name", "description": "DB_NAME from .env", "default": "ask_your_kpis" },
-    { "type": "promptString", "id": "db_reader_password", "description": "DB_READER_PASSWORD from .env", "password": true }
-  ],
   "servers": {
     "kpi-mysql-readonly": {
       "type": "stdio",
-      "command": "npx",
-      "args": ["-y", "@toolbox-sdk/server@1.21.0", "--prebuilt", "mysql", "--stdio"],
-      "env": {
-        "MYSQL_HOST": "${input:db_host}",
-        "MYSQL_PORT": "${input:db_port}",
-        "MYSQL_DATABASE": "${input:db_name}",
-        "MYSQL_USER": "kpi_reader",
-        "MYSQL_PASSWORD": "${input:db_reader_password}"
-      }
+      "command": "python",
+      "args": ["${workspaceFolder}/scripts/mcp_server.py"]
     }
   }
 }
