@@ -1,0 +1,177 @@
+"""Turns query rows into the comparison. Every number on screen starts here."""
+
+import math
+from collections.abc import Sequence
+from decimal import Decimal
+from typing import Any
+
+from backend.contracts import (
+    ALL,
+    MEASURES,
+    PERIOD,
+    REGIONS,
+    Driver,
+    Facts,
+    Movement,
+    PeriodValue,
+    Row,
+    SqlPlan,
+)
+from backend.errors import Rejected
+from backend.metric import Metric
+
+COLUMNS = {"period", "segment", "value"}
+Table = dict[str, dict[str, Decimal]]  # period -> segment -> value
+
+
+def build_facts(
+    plan: SqlPlan,
+    metric: Metric,
+    raw: Sequence[dict[str, Any]],
+    measures: Sequence[dict[str, Any]],
+) -> tuple[Facts, list[Row]]:
+    """Return the facts and the checked rows, or raise Rejected with a reason.
+
+    `metric` is what the SQL measures. `measures` come from our own query, and both compared
+    months must agree with them.
+    """
+    table = _read_rows(plan, raw)
+    _verify(plan, metric, table, measures)
+    totals = {period: sum(segments.values()) for period, segments in table.items()}
+    focus, baseline = table[plan.focus_period], table[plan.baseline_period]
+
+    by_segment: list[Movement] = []
+    if len(focus) > 1:
+        by_segment = [
+            Movement(segment=name, **_compare(focus[name], baseline[name])) for name in focus
+        ]
+        by_segment.sort(key=lambda item: (-abs(item.delta), item.segment))
+
+    total = _compare(totals[plan.focus_period], totals[plan.baseline_period])
+    facts = Facts(
+        metric=metric.label,
+        unit=metric.unit,
+        kind=metric.kind,
+        region=plan.region,
+        focus=PeriodValue(period=plan.focus_period, value=total["focus"]),
+        baseline=PeriodValue(period=plan.baseline_period, value=total["baseline"]),
+        delta=total["delta"],
+        delta_pct=total["delta_pct"],
+        by_segment=by_segment,
+        drivers=_drivers(plan, metric, by_segment[0].segment if by_segment else None, measures),
+        trend=[
+            PeriodValue(period=period, value=float(totals[period])) for period in sorted(totals)
+        ],
+    )
+    rows = [
+        Row(period=period, segment=segment, value=float(value))
+        for period in sorted(table)
+        for segment, value in sorted(table[period].items())
+    ]
+    return facts, rows
+
+
+def _read_rows(plan: SqlPlan, raw: Sequence[dict[str, Any]]) -> Table:
+    if not raw:
+        raise Rejected("the query returned no rows")
+    table: Table = {}
+    for row in raw:
+        if set(row) != COLUMNS:
+            raise Rejected("the query must return exactly the columns period, segment and value")
+        period, segment, value = row["period"], row["segment"], row["value"]
+        if not isinstance(period, str) or not PERIOD.fullmatch(period):
+            raise Rejected("period must look like YYYY-MM; use DATE_FORMAT(month, '%Y-%m')")
+        if segment not in (*REGIONS, ALL):
+            raise Rejected("segment must be a region name or 'All'")
+        if segment in table.setdefault(period, {}):
+            raise Rejected("more than one row for the same period and segment; fix GROUP BY")
+        table[period][segment] = _decimal(value)
+
+    for period in (plan.focus_period, plan.baseline_period):
+        if period not in table:
+            raise Rejected(f"the query returned no rows for {period}")
+    segments = set(table[plan.focus_period])
+    if any(set(found) != segments for found in table.values()):
+        raise Rejected("every month must have the same segments")
+    if ALL in segments and len(segments) > 1:
+        raise Rejected("return region rows or 'All' rows, not both")
+    if plan.kind == "ratio" and segments != {ALL}:
+        raise Rejected("a ratio must use segment 'All', because ratios cannot be added up")
+    if plan.region and not segments <= {plan.region, ALL}:
+        raise Rejected(f"region is {plan.region}, so only its rows may be returned")
+    if plan.region is None and segments not in ({ALL}, set(REGIONS)):
+        raise Rejected("return all four regions, or set region")
+    return table
+
+
+def _decimal(value: Any) -> Decimal:
+    if isinstance(value, bool) or not isinstance(value, int | float | Decimal):
+        raise Rejected("value must be a number in every row")
+    if not math.isfinite(value):
+        raise Rejected("value must be finite in every row")
+    return value if isinstance(value, Decimal) else Decimal(str(value))
+
+
+def _compare(focus: Decimal, baseline: Decimal) -> dict[str, float | None]:
+    delta = focus - baseline
+    # Four places: enough that rounding it again for display cannot show a wrong digit.
+    pct = None if baseline == 0 else float(round(delta / abs(baseline) * 100, 4))
+    return {
+        "focus": float(focus),
+        "baseline": float(baseline),
+        "delta": float(delta),
+        "delta_pct": pct,
+    }
+
+
+def _verify(
+    plan: SqlPlan, metric: Metric, table: Table, measures: Sequence[dict[str, Any]]
+) -> None:
+    """Every value of both months must match our own query for the same columns."""
+    regions = {plan.region} if plan.region else set(REGIONS)
+    for period in (plan.focus_period, plan.baseline_period):
+        held = [row["region"] for row in measures if row["period"] == period]
+        if len(held) != len(regions) or set(held) != regions:
+            raise Rejected(f"the table has no complete data for {period}")
+        for segment, value in table[period].items():
+            expected = metric.expected(
+                {column: _total(measures, period, segment, column) for column in MEASURES}
+            )
+            if expected is None or abs(value - expected) > metric.tolerance:
+                raise Rejected(
+                    f"the values are not {metric.label} for {period}; select the plain SUM and "
+                    "filter only on month and region"
+                )
+
+
+def _total(measures: Sequence[dict[str, Any]], period: str, segment: str, column: str) -> Decimal:
+    return sum(
+        (
+            _decimal(row[column])
+            for row in measures
+            if row["period"] == period and segment in (ALL, row["region"])
+        ),
+        Decimal(0),
+    )
+
+
+def _drivers(
+    plan: SqlPlan, metric: Metric, top_region: str | None, measures: Sequence[dict[str, Any]]
+) -> list[Driver]:
+    """How the other measures moved, for the whole scope and for the region that moved most."""
+    return [
+        Driver(
+            metric=label,
+            unit=unit,
+            segment=segment,
+            **_compare(
+                _total(measures, plan.focus_period, segment, column),
+                _total(measures, plan.baseline_period, segment, column),
+            ),
+        )
+        for segment in (ALL, top_region)
+        if segment is not None
+        for column, (label, unit) in MEASURES.items()
+        # A total does not explain itself. Both parts of a ratio do explain the ratio.
+        if metric.per or column != metric.column
+    ]
