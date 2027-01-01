@@ -1,0 +1,61 @@
+# Implementation Plan: Ask Your KPIs
+
+**Branch**: `001-ask-your-kpis` | **Date**: 2027-01-01 | **Spec**: [spec.md](./spec.md)
+
+## Summary
+A question goes to the model, which returns a structured plan with one SELECT. Code checks the SQL, runs it read-only and calculates the facts. The model then writes a hypothesis from those facts, and code checks its numbers.
+
+## Technical Context
+**Language/Version**: Python 3.12+, TypeScript 5
+**Primary Dependencies**: FastAPI, pydantic, sqlglot, PyMySQL, openai SDK; React, Vite
+**Storage**: MySQL 8.4, one table
+**Testing**: pytest with a fake `LLMClient`; Vitest and Testing Library
+**Target Platform**: Local machine, current browsers
+**Project Type**: Web application
+**Performance Goals**: Everything except the model under 500 ms
+**Constraints**: Tests run offline; 700 tokens per model call; query timeout 3 s; 200 rows at most
+**Scale/Scope**: One user, 96 rows, one screen
+
+## Constitution Check
+| Principle | How the design meets it |
+|---|---|
+| I. Numbers come from code | `facts.py` calculates; `hypothesis.py` rejects unknown numbers |
+| II. Model SQL is untrusted | `sql_guard.py`, then `kpi_reader`, a read-only transaction, timeout and row cap |
+| III. Secrets on the server | `settings.py` only; errors carry codes, not details |
+| IV. Tests gate every task | Each task in `tasks.md` names its test |
+| V. One door to the model | `llm.py` holds `LLMClient` and its one implementation |
+| VI. PRD is the scope | No login, history or upload |
+
+## Request flow
+1. Validate the question and the session limit.
+2. **Plan** (model call 1): question to `SqlPlan`.
+3. `sql_guard` parses and bounds the SQL.
+4. `database` runs it as `kpi_reader`.
+5. `facts` checks that both months are present and calculates the comparison. A fixed query written by us supplies `drivers`.
+6. **Explain** (model call 2): facts to hypothesis text and one follow-up question.
+7. `hypothesis` checks every number against the facts.
+8. **Plan the follow-up** (model call 3) through steps 2 and 3 only. Store it and return its id and SQL. If any part of this step fails, the answer is returned without a follow-up.
+
+A plan that fails validation, the guard or the facts check is retried once with the reason. A hypothesis that fails is retried once; if it fails again, the facts are still shown with `hypothesis: null`.
+
+## Project Structure
+```text
+backend/
+├── main.py            # routes, error mapping, serves frontend/dist when built
+├── settings.py        # the only reader of .env
+├── contracts.py       # pydantic models from contracts/api.md
+├── errors.py          # AppError and its codes
+├── llm.py             # LLMClient, OpenAI-compatible implementation
+├── sql_guard.py
+├── database.py
+├── facts.py
+├── hypothesis.py      # number check
+├── service.py         # the flow above
+└── prompts/           # planner.md, hypothesis.md (versioned)
+db/                    # schema, generator, bootstrap, seed
+frontend/              # React + TypeScript + Vite
+tests/
+├── db/  ├── backend/  └── adversarial/
+```
+
+**Structure Decision**: a flat `backend` package, because the whole service is about ten small modules.
