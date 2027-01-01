@@ -2,7 +2,7 @@ import pytest
 import sqlglot
 
 from backend.errors import Rejected
-from backend.metric import KNOWN_RATIOS, check_label, read_metric
+from backend.metric import KNOWN_RATIOS, asked_metric, check_label, read_metric
 
 
 def read(value, kind="sum"):
@@ -130,3 +130,29 @@ def test_every_known_ratio_accepts_its_own_name():
     for (top, bottom), (name, percent) in KNOWN_RATIOS.items():
         value = f"{'100 * ' if percent else ''}SUM({top}) / SUM({bottom})"
         check_label(name, read(value, "ratio"))
+
+
+@pytest.mark.parametrize(
+    ("question", "label"),
+    [
+        ("Were orders in August 2026 higher than last year?", "Orders"),
+        ("Why did ad spend collapse in March?", "Marketing spend"),
+        ("How did average order value move in May 2026?", "Average order value"),
+        ("Did the churn rate rise in June 2026?", "Churn rate"),
+        # Open wording: the model decides, and the checks after it still hold
+        ("How did sales do in May 2026?", None),
+        ("How many customers did we have in May 2026?", None),
+        ("Did orders and refunds move together in May 2026?", None),
+        ("How much revenue came from each order in May 2026?", None),
+        ("How did net revenue do in May 2026?", None),
+        ("What happened in March 2026?", None),
+    ],
+)
+def test_the_measure_is_read_only_when_it_is_plain(question, label):
+    metric = asked_metric(question)
+    assert (metric and metric.label) == label
+
+
+def test_a_measure_divided_by_itself_gets_a_usable_correction():
+    with pytest.raises(Rejected, match=r"Orders is a plain total.*value to SUM\(orders\)"):
+        read("SUM(orders) / NULLIF(SUM(orders), 0)", "ratio")

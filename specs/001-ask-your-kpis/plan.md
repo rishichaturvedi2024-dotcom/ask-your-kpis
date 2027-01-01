@@ -27,14 +27,20 @@ A question goes to the model, which returns a structured plan with one SELECT. C
 | VI. PRD is the scope | No login, history or upload |
 
 ## Request flow
-1. Validate the question and the session limit. `periods` turns away a quarter or a whole year as "not covered", before any model call.
+1. Validate the question and the session limit. `intent` reads the months and the region the question names. It turns away
+   what the app cannot answer as "not covered", before any model call: a day, week, quarter, year or run of months, two
+   regions, a ranking, or a month outside the data.
 2. **Plan** (model call 1): question to `SqlPlan`.
-3. `sql_guard` parses and bounds the SQL.
+3. `sql_guard` parses and bounds the SQL. The plan must also be for the months, region and measure the question names,
+   on the retry too. If it is not, there is no answer.
 4. `database` runs it as `kpi_reader`.
-5. `facts` checks that both months are present and calculates the comparison. A fixed query written by us supplies `drivers`.
+5. `facts` checks every row against a fixed query written by us, for every month of the trend. The figures shown, the
+   trend and `drivers` all come from that fixed query, so rounding or a skipped month in the model's SQL cannot reach them.
 6. **Explain** (model call 2): facts to hypothesis text and one follow-up question.
-7. `hypothesis` checks every number against the facts.
-8. **Plan the follow-up** (model call 3) through the same period check and steps 2 and 3 only. Store it and return its id and SQL. If any part of this step fails, the answer is returned without a follow-up.
+7. `hypothesis` checks every number against the facts for the region and measure its sentence names, and the direction of
+   plain statements. "Most of" needs more than half of the move.
+8. **Plan the follow-up** (model call 3) through the same question check and steps 2 and 3 only. It must be about another
+   measure. Store it and return its id and SQL. If any part of this step fails, the answer is returned without a follow-up.
 
 A plan that fails validation, the guard or the facts check is retried once with the reason. A hypothesis that fails is retried once; if it fails again, the facts are still shown with `hypothesis: null`.
 
@@ -51,14 +57,15 @@ backend/
 ├── metric.py          # reads the measure and its label from the SQL
 ├── facts.py
 ├── hypothesis.py      # number check
-├── periods.py         # spots questions about a quarter or a whole year
+├── intent.py          # reads months and region from the question
+├── periods.py         # spots questions about anything but single months
 ├── memory.py          # session counter, pending follow-ups
 ├── service.py         # the flow above
 └── prompts/           # planner.md, hypothesis.md (versioned)
 db/                    # schema, generator, bootstrap, seed
 frontend/              # React + TypeScript + Vite
 tests/
-├── db/  ├── backend/  └── adversarial/
+├── db/  ├── backend/  ├── adversarial/  └── accuracy/   # questions with known answers, for the real model
 ```
 
 **Structure Decision**: a flat `backend` package, because the whole service is about a dozen small modules.

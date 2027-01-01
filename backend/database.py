@@ -44,8 +44,8 @@ class Database(Protocol):
     def run_query(self, sql: str) -> list[dict[str, Any]]:
         """Run SQL that sql_guard returned."""
 
-    def fetch_measures(self, focus: str, baseline: str, region: str | None) -> list[dict[str, Any]]:
-        """Every measure for two months: one row per month and region, with a `period`."""
+    def fetch_measures(self, first: str, last: str, region: str | None) -> list[dict[str, Any]]:
+        """Every measure from `first` to `last`: one row per month and region, with a `period`."""
 
     def months_covered(self) -> tuple[str, str] | None:
         """First and last month held, or None when the table is empty."""
@@ -59,13 +59,13 @@ class MySqlDatabase:
         # No args: PyMySQL then sends the text as it is, so '%Y-%m' survives.
         return self._fetch(sql, None)
 
-    def fetch_measures(self, focus: str, baseline: str, region: str | None) -> list[dict[str, Any]]:
+    def fetch_measures(self, first: str, last: str, region: str | None) -> list[dict[str, Any]]:
         sql = (
             "SELECT DATE_FORMAT(month, '%%Y-%%m') AS period, region, "  # noqa: S608 - constants
             + ", ".join(MEASURES)
-            + " FROM kpi_monthly WHERE month IN (%s, %s) AND (%s IS NULL OR region = %s)"
+            + " FROM kpi_monthly WHERE month BETWEEN %s AND %s AND (%s IS NULL OR region = %s)"
         )
-        return self._fetch(sql, (f"{focus}-01", f"{baseline}-01", region, region))
+        return self._fetch(sql, (f"{first}-01", f"{last}-01", region, region))
 
     def months_covered(self) -> tuple[str, str] | None:
         row = self._fetch(

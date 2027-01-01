@@ -32,13 +32,21 @@ def build_facts(
 ) -> tuple[Facts, list[Row]]:
     """Return the facts and the checked rows, or raise Rejected with a reason.
 
-    `metric` is what the SQL measures. `measures` come from our own query, and both compared
-    months must agree with them.
+    `metric` is what the SQL measures. `measures` come from our own query, for every month from
+    the first to the last one returned. Each row must agree with them, and the figures shown are
+    then taken from them: the query may have rounded, or skipped a month of the trend.
     """
     table = _read_rows(plan, raw)
     _verify(plan, metric, table, measures)
-    totals = {period: sum(segments.values()) for period, segments in table.items()}
-    focus, baseline = table[plan.focus_period], table[plan.baseline_period]
+    periods = sorted({row["period"] for row in measures})
+    totals = {period: _expected(metric, measures, period, ALL) for period in periods}
+    # A total is always split, also when the query returned only the sum of all regions.
+    split = metric.kind == "sum" and plan.region is None
+    segments = REGIONS if split else tuple(table[plan.focus_period])
+    focus, baseline = (
+        {name: _expected(metric, measures, period, name) for name in segments}
+        for period in (plan.focus_period, plan.baseline_period)
+    )
 
     by_segment: list[Movement] = []
     if len(focus) > 1:
@@ -60,7 +68,9 @@ def build_facts(
         by_segment=by_segment,
         drivers=_drivers(plan, metric, by_segment[0].segment if by_segment else None, measures),
         trend=[
-            PeriodValue(period=period, value=float(totals[period])) for period in sorted(totals)
+            PeriodValue(period=period, value=float(value))
+            for period, value in totals.items()
+            if value is not None
         ],
     )
     rows = [
@@ -69,6 +79,13 @@ def build_facts(
         for segment, value in sorted(table[period].items())
     ]
     return facts, rows
+
+
+def months_returned(plan: SqlPlan, raw: Sequence[dict[str, Any]]) -> tuple[str, str]:
+    """The first and last month to check: those of the rows, and the two compared."""
+    periods = {period for row in raw if PERIOD.fullmatch(str(period := row.get("period")))}
+    periods |= {plan.focus_period, plan.baseline_period}
+    return min(periods), max(periods)
 
 
 def _read_rows(plan: SqlPlan, raw: Sequence[dict[str, Any]]) -> Table:
@@ -127,21 +144,27 @@ def _compare(focus: Decimal, baseline: Decimal) -> dict[str, float | None]:
 def _verify(
     plan: SqlPlan, metric: Metric, table: Table, measures: Sequence[dict[str, Any]]
 ) -> None:
-    """Every value of both months must match our own query for the same columns."""
+    """Every value of every month must match our own query for the same columns."""
     regions = {plan.region} if plan.region else set(REGIONS)
-    for period in (plan.focus_period, plan.baseline_period):
+    for period in sorted(table.keys() | {row["period"] for row in measures}):
         held = [row["region"] for row in measures if row["period"] == period]
         if len(held) != len(regions) or set(held) != regions:
             raise Rejected(f"the table has no complete data for {period}")
-        for segment, value in table[period].items():
-            expected = metric.expected(
-                {column: _total(measures, period, segment, column) for column in MEASURES}
-            )
+        for segment, value in table.get(period, {}).items():
+            expected = _expected(metric, measures, period, segment)
             if expected is None or abs(value - expected) > metric.tolerance:
                 raise Rejected(
                     f"the values are not {metric.label} for {period}; select the plain SUM and "
                     "filter only on month and region"
                 )
+
+
+def _expected(
+    metric: Metric, measures: Sequence[dict[str, Any]], period: str, segment: str
+) -> Decimal | None:
+    return metric.expected(
+        {column: _total(measures, period, segment, column) for column in MEASURES}
+    )
 
 
 def _total(measures: Sequence[dict[str, Any]], period: str, segment: str, column: str) -> Decimal:

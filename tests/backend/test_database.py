@@ -76,9 +76,9 @@ def test_rows_are_capped_even_without_a_limit(connect):
 
 def test_the_drivers_query_binds_its_values(connect):
     connection, database = connect()
-    database.fetch_measures("2026-03", "2026-02", "West")
+    database.fetch_measures("2026-02", "2026-03", "West")
     sql, args = connection.sent[-1]
-    assert args == ("2026-03-01", "2026-02-01", "West", "West")
+    assert args == ("2026-02-01", "2026-03-01", "West", "West")
     assert "West" not in sql
     rendered = sql % tuple(repr(arg) for arg in args)
     assert "'%Y-%m'" in rendered
@@ -131,8 +131,9 @@ def test_live_query_and_drivers(live):
     rows = live.run_query(check_sql(REVENUE_SQL))
     assert len(rows) == 52
     assert set(rows[0]) == {"period", "segment", "value"}
-    assert len(live.fetch_measures("2026-03", "2026-02", None)) == 8
-    assert len(live.fetch_measures("2026-03", "2026-02", "West")) == 2
+    assert len(live.fetch_measures("2026-02", "2026-03", None)) == 8
+    assert len(live.fetch_measures("2025-01", "2026-12", None)) == 96
+    assert len(live.fetch_measures("2026-02", "2026-03", "West")) == 2
 
 
 @pytest.mark.mysql
@@ -171,13 +172,13 @@ def test_live_ratios_match_our_own_arithmetic(live, label, region):
     )
     percent = "percent" if "100" in RATIOS[label] else "currency"
     llm = FakeLLM(plan(metric=label, kind="ratio", unit=percent, region=region, sql=sql), draft())
-    answer = Service(llm, live).ask("?", "s")
+    answer = Service(llm, live).ask(f"{label} {'in West ' if region else ''}in March 2026?", "s")
     assert answer.facts.metric == label
     assert len(answer.facts.trend) == 13
 
 
 @pytest.mark.mysql
 def test_live_planted_story(live):
-    facts = Service(FakeLLM(plan(), draft()), live).ask("?", "s").facts
+    facts = Service(FakeLLM(plan(), draft()), live).ask("Why did revenue drop in March?", "s").facts
     assert round(facts.delta_pct, 1) == -14.2
     assert facts.by_segment[0].segment == "West"

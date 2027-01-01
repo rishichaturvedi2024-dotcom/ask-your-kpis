@@ -1,4 +1,4 @@
-"""Spots questions about a quarter or a whole year. The app only compares single months."""
+"""Spots questions about days, weeks, quarters, years and runs of months, not single months."""
 
 import re
 from difflib import SequenceMatcher
@@ -49,10 +49,36 @@ _VERB = re.compile(
     re.IGNORECASE,
 )
 _WORD = re.compile(r"[^\W\d_]+")
+_COUNT = (
+    r"(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|(?:a )?few|several"
+    r"|(?:a )?couple(?: of)?)"
+)
+# "The last 12 months", "over six months" and "the first half", but not "three months ago".
+_RUN = re.compile(
+    rf"\b(?:last|past|previous|preceding|recent|latest|next|trailing|rolling|first|final|over"
+    rf"|in|for)(?: the)?(?: last| past| previous)? {_COUNT}[ -]months?\b"
+    r"(?! (?:ago|earlier|before|prior|previously))"
+    r"|\b(?:last|past|previous|recent|latest|coming|trailing|all(?: the)?) months\b"
+    r"|\b(?:every|each|by|per) month\b"
+    r"|\bmonth[ -](?:by|to)[ -](?:month|date)\b|\b(?:first|second|last) half\b|\bh[12] ?20\d\d\b"
+    r"|\ball[ -]time\b",
+    re.IGNORECASE,
+)
+_DAY = r"(?:0?[1-9]|[12]\d|3[01])"
+_SHORT = re.compile(
+    r"\b(?:weeks?|weekly|weekends?|fortnights?|daily|yesterday|today|tomorrow|(?:mon|tues|wednes"
+    r"|thurs|fri|satur|sun)days?)\b|\b(?<!these )(?<!to )days?\b(?! to day)"
+    rf"|(?<![\d.,/$-]){_DAY}(?:st|nd|rd|th)?(?: of)? {MONTH_NAME}\b"
+    rf"|\b{MONTH_NAME}\.? (?:the )?{_DAY}(?:st|nd|rd|th)?\b(?![/-])"
+    r"|\b20\d\d-(?:0[1-9]|1[0-2])-(?!01\b)\d\d\b",
+    re.IGNORECASE,
+)
 
 
 def asks_for_a_longer_period(question: str) -> bool:
-    """True for a quarter, or for a year when no month is named."""
+    """True for days, weeks, quarters and runs of months, or for a year when no month is named."""
+    if _RUN.search(question) or _SHORT.search(question):
+        return True
     names_a_month = _names_a_month(question)
     rest = _SHARE.sub(" ", question)
     if names_a_month:
@@ -62,20 +88,24 @@ def asks_for_a_longer_period(question: str) -> bool:
     return not names_a_month and bool(_YEAR.search(_YEAR_APART.sub(" ", question)))
 
 
+def with_plain_months(question: str) -> str:
+    """The question without "may" and "march" as verbs, and with month names spelled right."""
+    text = " ".join(_VERB.sub(" ", question.replace("\u2019", "'")).split())
+    return _WORD.sub(lambda match: _misspelled_month(match.group()) or match.group(), text)
+
+
 def _names_a_month(question: str) -> bool:
-    text = _VERB.sub(" ", question)
-    return bool(
-        NAMES_A_MONTH.search(text)
-        or _OTHER_MONTH.search(text)
-        or any(_misspells_a_month(word) for word in _WORD.findall(text.lower()))
-    )
+    text = with_plain_months(question)
+    return bool(NAMES_A_MONTH.search(text) or _OTHER_MONTH.search(text))
 
 
-def _misspells_a_month(word: str) -> bool:
-    """True for "febuary" and "marhc", but not for "match" or "many"."""
-    for month in map(str.lower, MONTHS):
+def _misspelled_month(word: str) -> str | None:
+    """The month meant by "febuary" or "marhc". None for "match" and "many"."""
+    word = word.lower()
+    for name in MONTHS:
+        month = name.lower()
         if month != "may" and word[0] == month[0]:
             score = SequenceMatcher(None, word, month).ratio()
             if score > 0.8 or (score == 0.8 and sorted(word) == sorted(month)):
-                return True
-    return False
+                return name
+    return None

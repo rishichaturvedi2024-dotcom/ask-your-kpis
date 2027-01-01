@@ -108,7 +108,10 @@ def _read_ratio(node: exp.Expression) -> Metric:
     column, per = _summed(top, _RATIO_HELP), _summed(bottom, _RATIO_HELP)
 
     if column == per:
-        raise Rejected("a ratio needs two different columns")
+        raise Rejected(
+            f"{MEASURES[column][0]} is a plain total, not a ratio: set kind to sum, segment to "
+            f"region and value to SUM({column}), and GROUP BY period, region"
+        )
     if percent and MEASURES[column][1] != MEASURES[per][1]:
         raise Rejected("only a rate is multiplied by 100, not dollars per order or customer")
     known = KNOWN_RATIOS.get((column, per))
@@ -188,7 +191,7 @@ _MENTIONS: tuple[tuple[re.Pattern[str], frozenset[str]], ...] = tuple(
         (r"(?:customer )?churn(?:ed)?(?: customers?)?|(?:lost|departed) customers?"
          r"|customers? lost|customers? who left", {"churned_customers"}),
         (r"(?:marketing|ad|advertising) (?:spend|spending|costs?|budget)|marketing|spend"
-         r"|spending", {"marketing_spend"}),
+         r"|spending|advertising", {"marketing_spend"}),
         (r"refunds?(?:ed)?", {"refunds"}),
         (r"orders?", {"orders"}),
         (r"customers?", _CUSTOMERS),
@@ -218,7 +221,7 @@ def check_label(label: str, metric: Metric) -> None:
         raise wrong
     if metric.per is None:
         if _RATIO_WORD.search(label) or any(
-            metric.column not in columns for columns in _mentions(label)
+            metric.column not in columns for columns in mentions(label)
         ):
             raise wrong
         return
@@ -229,19 +232,57 @@ def check_label(label: str, metric: Metric) -> None:
             return
     top, per, bottom = re.sub(r"\s*/\s*", " per ", label).lower().partition(" per ")
     if per:
-        right = all(metric.column in columns for columns in _mentions(top)) and all(
-            metric.per in columns for columns in _mentions(bottom)
+        right = all(metric.column in columns for columns in mentions(top)) and all(
+            metric.per in columns for columns in mentions(bottom)
         )
     else:
-        right = all(columns & {metric.column, metric.per} for columns in _mentions(label))
+        right = all(columns & {metric.column, metric.per} for columns in mentions(label))
     if not right:
         raise wrong
 
 
-def _mentions(label: str) -> list[frozenset[str]]:
+def mentions(label: str) -> list[frozenset[str]]:
     found = []
     for pattern, columns in _MENTIONS:
         label, count = pattern.subn(" ", label)
         if count:
             found.append(columns)
     return found
+
+
+# Comparing with the question
+
+# Words that can ask for a ratio. Without one, a question about revenue wants the revenue itself.
+_ASKS_RATIO = re.compile(
+    r"\b(?:average|avg|mean|typical|per|each|every|rate|ratio|percent(?:age)?|share|cost|costs"
+    r"|aov|cac|basket|churn)\b|%",
+    re.IGNORECASE,
+)
+
+
+def asked_metric(question: str) -> Metric | None:
+    """The one measure the question plainly names, or None when the wording leaves it open."""
+    question = question.replace("_", " ")
+    if _NOT_HELD.search(question):
+        return None
+    for pattern, (column, per) in _RATIO_NAMES:
+        if pattern.search(question):
+            return Metric(column, per, KNOWN_RATIOS[(column, per)][1])
+    named = mentions(question)
+    if len(named) != 1 or len(named[0]) != 1 or _ASKS_RATIO.search(question):
+        return None
+    return Metric(*named[0])
+
+
+def fits_question(question: str, metric: Metric) -> bool:
+    """False when the question names other measures than the one the SQL returns."""
+    question = question.replace("_", " ")
+    for pattern, pair in _RATIO_NAMES:
+        if pattern.search(question):
+            return pair == (metric.column, metric.per)
+    named = frozenset().union(*mentions(question))
+    if metric.per:
+        return bool(_ASKS_RATIO.search(question)) and (
+            not named or bool(named & {metric.column, metric.per})
+        )
+    return not named or metric.column in named

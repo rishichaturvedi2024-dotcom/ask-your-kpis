@@ -32,7 +32,8 @@ class App:
         service = Service(self.llm, self.db, model_name="m:7b", **options)
         self.http = TestClient(
             # No built interface unless a test asks for one, whatever this machine has built.
-            create_app(service, dist=dist or Path("not-built")), base_url="http://localhost"
+            create_app(service, dist=dist or Path("not-built")),
+            base_url="http://localhost",
         )
 
     def ask(self, question=QUESTION, session="s"):
@@ -40,6 +41,10 @@ class App:
 
     def run(self, followup_id, session="s"):
         return self.http.post(f"/api/followups/{followup_id}/run", json={"session_id": session})
+
+
+def fail_db():
+    raise AppError("db_down")
 
 
 def assert_error(response, status, code, question=QUESTION):
@@ -124,7 +129,7 @@ YEAR_EARLIER = {"baseline_period": "2025-03"}
 def test_an_unasked_for_baseline_is_sent_back_once():
     app = App(plan(**YEAR_EARLIER), plan(), draft())
     assert app.ask().json()["facts"]["baseline"]["period"] == "2026-02"
-    assert "baseline_period must be 2026-02" in app.llm.calls[1]["user"]
+    assert "and baseline_period 2026-02" in app.llm.calls[1]["user"]
 
 
 @pytest.mark.parametrize(
@@ -139,12 +144,37 @@ def test_an_unasked_for_baseline_is_sent_back_once():
 def test_a_word_that_starts_like_a_month_does_not_name_one(question):
     app = App(plan(**YEAR_EARLIER), plan(), draft())
     assert app.ask(question).json()["facts"]["baseline"]["period"] == "2026-02"
-    assert "baseline_period must be 2026-02" in app.llm.calls[1]["user"]
+    assert "and baseline_period 2026-02" in app.llm.calls[1]["user"]
 
 
-def test_a_baseline_the_model_insists_on_is_shown_not_refused():
-    app = App(plan(**YEAR_EARLIER), plan(**YEAR_EARLIER), draft())
-    assert app.ask().json()["facts"]["baseline"]["period"] == "2025-03"
+@pytest.mark.parametrize(
+    ("question", "wrong"),
+    [
+        (QUESTION, plan(**YEAR_EARLIER)),
+        ("Revenue in Jan and Feb 2026", plan(**YEAR_EARLIER)),
+        ("What was revenue in March 2026?", orders_plan()),
+        ("Why did orders fall in May 2026?", orders_plan()),
+        ("Why did revenue in the East drop in March 2026?", plan()),
+    ],
+)
+def test_an_answer_to_another_question_is_refused_even_the_second_time(question, wrong):
+    app = App(wrong, wrong)
+    assert_error(app.ask(question), 502, "bad_model_output", question)
+    assert app.db.ran == []
+
+
+def test_the_model_is_told_what_code_read_from_the_question():
+    app = App(plan(), draft())
+    app.ask()
+    user = app.llm.calls[0]["user"]
+    assert "region is null, focus_period is 2026-03, baseline_period is 2026-02" in user
+
+
+def test_two_regions_are_not_covered_and_cost_no_model_call():
+    app = App()
+    body = app.ask("Compare revenue in North and West in March 2026").json()
+    assert body["kind"] == "not_covered" and "one region at a time" in body["message"]
+    assert app.llm.calls == [] and app.db.ran == []
 
 
 @pytest.mark.parametrize(
@@ -155,9 +185,6 @@ def test_a_baseline_the_model_insists_on_is_shown_not_refused():
         "Revenue: March 2025, March 2026",
         "Revenue: Mar. 2025, Mar. 2026",
         "Revenue: Mar2025, Mar2026",
-        "March's revenue and Sept's",
-        "Mar / Feb revenue",
-        "Revenue in Jan and Feb 2026",
     ],
 )
 def test_a_baseline_the_question_names_is_kept(question):
@@ -168,7 +195,7 @@ def test_a_baseline_the_question_names_is_kept(question):
 
 def test_january_is_compared_with_december():
     january = {"focus_period": "2026-01", "baseline_period": "2025-12"}
-    app = App(plan(**january), draft())
+    app = App(plan(**january), draft("Demand after the holidays may explain it."))
     app.ask("Why did revenue change in January?")
     assert len(app.llm.calls) == 2
 
@@ -465,6 +492,29 @@ def test_a_followup_keeps_a_baseline_its_question_names():
     question = "How did orders in March 2026 compare with March 2025?"
     app = App(plan(), draft(followup=question), orders_plan(**YEAR_EARLIER))
     assert app.ask().json()["followup"]["question"] == question
+
+
+def test_a_followup_must_ask_about_another_measure():
+    # The same comparison with a shorter history: other SQL, but nothing new to learn.
+    shorter = plan(sql=plan().sql.replace("2025-03-01", "2025-04-01"))
+    app = App(plan(), draft(followup="How did revenue move in March 2026?"), shorter)
+    assert app.ask().json()["followup"] is None
+
+
+def test_a_followup_plan_must_answer_its_own_question():
+    app = App(plan(), draft(followup="How did orders change in April 2026?"), orders_plan())
+    assert app.ask().json()["followup"] is None
+
+
+def test_a_followup_that_ran_but_was_not_checked_does_not_run_twice():
+    app = App(plan(), draft(followup=NEXT), orders_plan())
+    followup = app.ask().json()["followup"]
+    real, app.db.fetch_measures = app.db.fetch_measures, lambda *_: fail_db()
+    assert_error(app.run(followup["id"]), 503, "db_down", NEXT)
+    app.db.fetch_measures = real
+    app.llm.script = [draft()]
+    assert app.run(followup["id"]).json()["facts"]["metric"] == "Orders"
+    assert app.db.ran[1:] == [followup["sql"]]
 
 
 def test_a_followup_that_could_not_run_can_be_clicked_again():

@@ -100,10 +100,10 @@ class FakeDatabase:
             if "2025-03" <= f"{row.month:%Y-%m}" <= "2026-03"
         ]
 
-    def fetch_measures(self, focus, baseline, region):
+    def fetch_measures(self, first, last, region):
         self._check()
         return [
             {"period": f"{row.month:%Y-%m}", **row._asdict()}
             for row in self.rows
-            if f"{row.month:%Y-%m}" in (focus, baseline) and region in (None, row.region)
+            if first <= f"{row.month:%Y-%m}" <= last and region in (None, row.region)
         ]
