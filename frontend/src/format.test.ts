@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { answer, average, flat, rate, zeroBaseline } from "./dev/fixtures";
-import { changeParts, direction, formatChange, formatPct, formatTick, formatValue, monthName, sqlLines, summary } from "./format";
+import { changeParts, direction, formatChange, formatPct, formatTick, formatValue, monthName, sqlLines, summary, tickDigits } from "./format";
 import { niceScale } from "./scale";
 
 describe("formatValue", () => {
@@ -87,6 +87,17 @@ describe("scale", () => {
     expect(ticks.map((tick) => formatTick(tick, "currency"))).toEqual([
       "$800K", "$1M", "$1.2M",
     ]);
+  });
+
+  it.each([
+    [[89.5, 90, 90.5], "currency", ["$89.50", "$90.00", "$90.50"]],
+    [[2.8, 3, 3.2], "percent", ["2.8%", "3.0%", "3.2%"]],
+    [[0, 0.25, 0.5], "percent", ["0.00%", "0.25%", "0.50%"]],
+    [[80, 90, 100], "currency", ["$80", "$90", "$100"]],
+    [[0, 500, 1000, 1500], "count", ["0", "500", "1K", "1.5K"]],
+  ] as const)("writes the ticks %j in %s with the same decimals", (ticks, unit, labels) => {
+    const digits = tickDigits([...ticks], unit);
+    expect(ticks.map((tick) => formatTick(tick, unit, digits))).toEqual(labels);
   });
 
   it("starts at zero when the data nearly does, and survives equal or zero values", () => {

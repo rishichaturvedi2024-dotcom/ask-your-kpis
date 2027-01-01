@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { sqlLines } from "../format";
 
 interface Props {
@@ -9,14 +9,20 @@ interface Props {
 }
 
 export function SqlBlock({ title, sql, note, open = false }: Props) {
-  const [status, setStatus] = useState("");
+  const [copy, setCopy] = useState<"idle" | "done" | "blocked">("idle");
 
-  async function copy() {
+  useEffect(() => {
+    if (copy !== "done") return;
+    const timer = setTimeout(() => setCopy("idle"), 2000);
+    return () => clearTimeout(timer);
+  }, [copy]);
+
+  async function copySql() {
     try {
       await navigator.clipboard.writeText(sql);
-      setStatus("Copied");
+      setCopy("done");
     } catch {
-      setStatus("Copying was blocked. Select the text instead.");
+      setCopy("blocked");
     }
   }
 
@@ -25,10 +31,14 @@ export function SqlBlock({ title, sql, note, open = false }: Props) {
       <summary>{title}</summary>
       <div className="sql-head">
         <p className="small">{note}</p>
-        <button type="button" className="button button-quiet" onClick={() => void copy()}>
-          Copy SQL
+        <button type="button" className="button button-quiet" onClick={() => void copySql()}>
+          {copy === "done" ? "Copied" : "Copy SQL"}
         </button>
       </div>
+      <p role="status" className={copy === "blocked" ? "small" : "sr-only"}>
+        {copy === "done" && "The SQL was copied."}
+        {copy === "blocked" && "Copying was blocked. Select the text instead."}
+      </p>
       <pre tabIndex={0} aria-label="SQL query">
         <code>
           {sqlLines(sql)
@@ -45,9 +55,6 @@ export function SqlBlock({ title, sql, note, open = false }: Props) {
             )}
         </code>
       </pre>
-      <p role="status" className="small">
-        {status}
-      </p>
     </details>
   );
 }

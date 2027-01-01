@@ -8,6 +8,7 @@ import {
   monthIndex,
   monthName,
   monthShort,
+  tickDigits,
   WORD,
   type Direction,
 } from "../format";
@@ -40,6 +41,7 @@ export function TrendChart({ facts }: { facts: Facts }) {
     );
   }
   const scale = niceScale(trend.map((point) => point.value));
+  const digits = tickDigits(scale.ticks, unit);
   return (
     <figure className="chart">
       <figcaption>
@@ -47,10 +49,10 @@ export function TrendChart({ facts }: { facts: Facts }) {
         <span className="small">
           {scale.low === 0
             ? "Scale starts at zero"
-            : `Scale starts at ${formatTick(scale.low, unit)}, not zero`}
+            : `Scale starts at ${formatTick(scale.low, unit, digits)}, not zero`}
         </span>
       </figcaption>
-      <Plot facts={facts} scale={scale} />
+      <Plot facts={facts} scale={scale} digits={digits} />
       <details className="disclosure">
         <summary>Show the monthly figures</summary>
         <table className="months">
@@ -74,7 +76,7 @@ export function TrendChart({ facts }: { facts: Facts }) {
   );
 }
 
-function Plot({ facts, scale }: { facts: Facts; scale: Scale }) {
+function Plot({ facts, scale, digits }: { facts: Facts; scale: Scale; digits: number }) {
   const { trend, unit } = facts;
   const frame = useRef<HTMLDivElement>(null);
   const width = useWidth(frame);
@@ -139,7 +141,7 @@ function Plot({ facts, scale }: { facts: Facts; scale: Scale }) {
               d={`M${GUTTER} ${yOf(tick)}H${width}`}
             />
             <text x={GUTTER - 10} y={yOf(tick) + 5} textAnchor="end">
-              {formatTick(tick, unit)}
+              {formatTick(tick, unit, digits)}
             </text>
           </g>
         ))}
