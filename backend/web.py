@@ -2,11 +2,12 @@
 
 import logging
 import traceback
+from os import PathLike, stat_result
 from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
@@ -97,6 +98,24 @@ class SafeReplies:
         await self._app(scope, receive, send_safely)
 
 
+class PageFiles(StaticFiles):
+    """Serves the built page. Browsers may keep its assets, whose names change with each build.
+
+    The page itself is always sent anew: a host may give every file the same date, and then a
+    browser takes its old copy for the current one.
+    """
+
+    def file_response(
+        self, full_path: PathLike, stat_result: stat_result, scope: Scope, status_code: int = 200
+    ) -> Response:
+        if Path(full_path).parent.name == "assets":
+            return super().file_response(full_path, stat_result, scope, status_code)
+        page = FileResponse(full_path, status_code=status_code, stat_result=stat_result)
+        del page.headers["etag"], page.headers["last-modified"]
+        page.headers["cache-control"] = "no-store"
+        return page
+
+
 def _unexpected(error: Exception, question: str | None) -> AppError:
     # Where and what type, never the message: it could quote the question or a setting.
     frame = traceback.extract_tb(error.__traceback__)[-1]
@@ -176,7 +195,7 @@ def create_app(service: Service, dist: Path = DIST, *, local_only: bool = True) 
             raise _unexpected(error, None) from None
 
     if dist.is_dir():
-        app.mount("/", StaticFiles(directory=dist, html=True), name="frontend")
+        app.mount("/", PageFiles(directory=dist, html=True), name="frontend")
     return app
 
 

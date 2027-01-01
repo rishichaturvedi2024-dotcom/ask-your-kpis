@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import re
 import subprocess
 import sys
@@ -10,8 +11,8 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.online import app
-from backend.web import MAX_BODY, SECURITY_HEADERS
+from backend.online import app, build_service
+from backend.web import MAX_BODY, SECURITY_HEADERS, create_app
 
 ROOT = Path(__file__).parents[2]
 DEPLOY = ROOT / "deploy" / "vercel"
@@ -62,6 +63,32 @@ def test_every_reply_carries_the_security_headers(client, path):
     assert {name: headers[name] for name in SECURITY_HEADERS} == SECURITY_HEADERS
     if path.startswith("/api/"):
         assert headers["cache-control"] == "no-store"
+
+
+def test_a_returning_visitor_gets_the_new_page_after_an_update(tmp_path):
+    """The host gives every file the same old date, and the page keeps its size from one build to
+    the next. So the browser kept the old page, which asks for files that are gone."""
+    (tmp_path / "assets").mkdir()
+    page = tmp_path / "index.html"
+    client = TestClient(create_app(build_service(), tmp_path, local_only=False))
+
+    def publish(name):
+        (tmp_path / "assets" / f"{name}.js").write_text(name)
+        page.write_text(name)
+        for file in (page, tmp_path / "assets" / f"{name}.js"):
+            os.utime(file, (1_540_000_000, 1_540_000_000))
+
+    publish("old")
+    first = client.get("/")
+    assert first.headers["cache-control"] == "no-store"
+    publish("new")
+    seen = {
+        "If-None-Match": first.headers.get("etag", '"kept"'),
+        "If-Modified-Since": "Sat, 20 Oct 2018 01:46:40 GMT",
+    }
+    again = client.get("/", headers=seen)
+    assert (again.status_code, again.text) == (200, "new")
+    assert not {"etag", "last-modified"} & set(again.headers)
 
 
 def test_a_very_long_body_is_turned_away_unread(client):

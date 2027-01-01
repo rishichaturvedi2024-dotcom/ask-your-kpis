@@ -39,6 +39,8 @@ Then open the page in a browser and ask the first question there. Check the big 
 
 The full app allows 30 questions for one `session_id`, so change it in longer checks.
 
+After putting a new version online, open the live site in a browser that has seen the old version, without clearing anything. A kept copy of the old page once left returning visitors with a blank screen while every request by script looked fine.
+
 ## Stop it
 
 Stop only what you started. `.\scripts\db.ps1 stop` stops MySQL.
