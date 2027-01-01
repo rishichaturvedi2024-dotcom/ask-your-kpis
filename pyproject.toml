@@ -1,0 +1,37 @@
+[project]
+name = "ask-your-kpis"
+version = "1.0.0"
+description = "Ask a KPI table a question and get a number, a comparison and a labelled hypothesis."
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "sqlglot>=25",
+    "pymysql>=1.1",
+    "cryptography>=43",
+    "openai>=1.55",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.3", "httpx>=0.27", "ruff>=0.8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q --import-mode=importlib"
+markers = ["mysql: needs the local MySQL server; skipped when it is unreachable"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
