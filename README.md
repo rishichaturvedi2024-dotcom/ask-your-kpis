@@ -1,0 +1,97 @@
+# Ask Your KPIs
+
+Ask why a number moved. Get the number, a comparison, and a hypothesis that is clearly marked as one.
+
+> "Why did revenue drop in March?"
+
+The model writes the query and suggests a reason. **Code calculates every number**, and a hypothesis that cites a number missing from the facts is thrown away. All data is synthetic.
+
+![The answer screen: revenue fell 14.2% in March 2026, almost all of it in West, with the hypothesis in a striped frame](docs/screenshot.png)
+
+The figures are the real ones from the sample data. The hypothesis is an example.
+
+## Run it
+
+You need Windows, [Node 24](https://nodejs.org), and these three, which `winget` can install:
+
+```powershell
+winget install astral-sh.uv
+winget install Oracle.MySQL
+winget install Ollama.Ollama
+```
+
+Open a new terminal in this folder, then:
+
+```powershell
+ollama pull qwen2.5-coder:7b     # about 4.7 GB, once
+.\scripts\run.ps1
+```
+
+Keep the Ollama app open. The first answer can take over a minute while the model loads, then most take 15 to 45 seconds on a laptop.
+
+If PowerShell refuses to run the script, use `powershell -ExecutionPolicy Bypass -File scripts\run.ps1`.
+
+Open http://localhost:8000. The first run creates `.env` with random passwords, a private MySQL in `mysql-data`, and the data. It adds no Windows service. `.\scripts\db.ps1 stop` stops MySQL.
+
+## How it works
+
+1. The model turns the question into one `SELECT`.
+2. `backend/sql_guard.py` parses it and allows only a plain `SELECT` on `kpi_monthly`, at most 200 rows.
+3. MySQL runs it with a login that can only read that table, for at most 3 seconds.
+4. Code checks the result against its own query, then calculates the change, the split by region and how the other measures moved.
+5. The model writes a hypothesis from those facts, and code checks every number in it.
+6. The model proposes one follow-up. You see its SQL, and it runs only if you click.
+
+## Settings
+
+They live in `.env`, which is never committed.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `LLM_BASE_URL` | `http://127.0.0.1:11434/v1` | Any OpenAI-compatible provider |
+| `LLM_API_KEY` | `ollama` | The provider's key. Ollama ignores it |
+| `LLM_MODEL` | `qwen2.5-coder:7b` | The model |
+| `LLM_MAX_TOKENS` | `700` | Most tokens per model call |
+| `SESSION_REQUEST_LIMIT` | `30` | Most questions per session |
+| `DB_HOST`, `DB_PORT`, `DB_NAME` | `127.0.0.1`, `3306`, `ask_your_kpis` | The database |
+| `DB_READER_USER`, `DB_READER_PASSWORD` | `kpi_reader`, random | The only login the app uses |
+| `DB_ADMIN_*`, `DB_ROOT_*` | random passwords | Used only to set up and load the data |
+
+With a hosted provider, your questions and the KPI figures leave your machine.
+
+## Test it
+
+```powershell
+uv run pytest                                          # no model needed, works offline
+uv run ruff check .
+python .github/hooks/scripts/selftest.py               # the four hooks
+cd frontend; npm test
+uv run python -m tests.adversarial.live_questions      # ten questions to the real model
+```
+
+Tests that need MySQL skip themselves when it is not running.
+
+## How the five course tools were used
+
+| Tool | Where | Evidence |
+|---|---|---|
+| Spec Kit | `.specify/memory/constitution.md`, `specs/001-ask-your-kpis/` | One commit per stage in `git log` |
+| Copilot setup | `.github/copilot-instructions.md`, `.github/prompts/`, `.vscode/settings.json` | The files |
+| Hooks | `.github/hooks/` | `selftest.py` output. Screenshots from Copilot: to be added |
+| MCP | `.vscode/mcp.json`, server `kpi-mysql-readonly` | Transcript from Copilot: to be added |
+| Skill | `.github/skills/add-feature/` | Transcript from Copilot: to be added |
+
+[docs/COPILOT_EVIDENCE.md](docs/COPILOT_EVIDENCE.md) has the prompts that produce the missing evidence. This project was built with Claude Code.
+
+## Known limits
+
+- It compares one month with one other month. It does not answer for weeks, quarters, whole years or forecasts.
+- Code rejects any number in a hypothesis that is not in the facts. It cannot yet tell when a real number is credited to the wrong region.
+- With the default model, the ten-question check scored 10 of 10 on 1 January 2027. A model can answer differently another time.
+
+## More
+
+- [Demo script](docs/DEMO.md), three minutes
+- [The project explained simply](docs/PROJECT_GUIDE_ELI5.pdf)
+- [Design system](DESIGN.md)
+- [PRD](prd.md)
