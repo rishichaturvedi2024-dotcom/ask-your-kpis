@@ -105,6 +105,19 @@ def check_numbers(text: str, facts: Facts, periods: Iterable[str] = ()) -> str |
     return None
 
 
+# Lower case only, so the month of May does not count as caution.
+_CAUTION = re.compile(
+    r"\b(?:(?<!in )may(?! \d)|might|could|[Pp]ossibly|[Pp]erhaps|likely|suggests?)\b"
+)
+
+
+def check_caution(text: str) -> str | None:
+    """Return why the text is refused when it states facts or a cause instead of a guess."""
+    if _CAUTION.search(text):
+        return None
+    return 'it must suggest a possible reason, not repeat the facts; use "may", "might" or "could"'
+
+
 def check_plain(text: str) -> bool:
     """True when the text holds no figure at all. For text shown without facts."""
     text = _normalise(text)

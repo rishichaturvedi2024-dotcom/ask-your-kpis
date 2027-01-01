@@ -1,5 +1,6 @@
 import json
 import logging
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -30,7 +31,8 @@ class App:
         self.db = FakeDatabase()
         service = Service(self.llm, self.db, model_name="m:7b", **options)
         self.http = TestClient(
-            create_app(service, **({"dist": dist} if dist else {})), base_url="http://localhost"
+            # No built interface unless a test asks for one, whatever this machine has built.
+            create_app(service, dist=dist or Path("not-built")), base_url="http://localhost"
         )
 
     def ask(self, question=QUESTION, session="s"):
@@ -114,6 +116,51 @@ def test_rows_that_fail_the_facts_check_are_retried_then_reported():
     assert_error(app.ask(), 502, "bad_model_output")
     assert "no rows" in app.llm.calls[1]["user"]
     assert len(app.llm.calls) == 2
+
+
+YEAR_EARLIER = {"baseline_period": "2025-03"}
+
+
+def test_an_unasked_for_baseline_is_sent_back_once():
+    app = App(plan(**YEAR_EARLIER), plan(), draft())
+    assert app.ask().json()["facts"]["baseline"]["period"] == "2026-02"
+    assert "baseline_period must be 2026-02" in app.llm.calls[1]["user"]
+
+
+def test_a_baseline_the_model_insists_on_is_shown_not_refused():
+    app = App(plan(**YEAR_EARLIER), plan(**YEAR_EARLIER), draft())
+    assert app.ask().json()["facts"]["baseline"]["period"] == "2025-03"
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How did revenue in March compare with last year?",
+        "Is March revenue lower than March 2025?",
+        "Revenue: March 2025, March 2026",
+    ],
+)
+def test_a_baseline_the_question_names_is_kept(question):
+    app = App(plan(**YEAR_EARLIER), draft())
+    assert app.ask(question).json()["facts"]["baseline"]["period"] == "2025-03"
+    assert len(app.llm.calls) == 2
+
+
+def test_january_is_compared_with_december():
+    january = {"focus_period": "2026-01", "baseline_period": "2025-12"}
+    app = App(plan(**january), draft())
+    app.ask("Why did revenue change in January?")
+    assert len(app.llm.calls) == 2
+
+
+@pytest.mark.parametrize(
+    "text", ["Revenue fell by 14.2% in May.", "West caused the fall.", "Revenue fell in may 2026."]
+)
+def test_a_hypothesis_that_is_not_a_guess_is_sent_back_then_left_out(text):
+    app = App(plan(), draft(text), draft(text))
+    body = app.ask().json()
+    assert body["hypothesis"] is None and body["facts"]
+    assert "refused" in app.llm.calls[2]["user"]
 
 
 def test_a_hypothesis_with_an_invented_figure_is_retried_once():
@@ -274,6 +321,14 @@ def test_unknown_addresses_and_methods_use_the_contract_shape():
     http = App().http
     assert_error(http.get("/api/nothing"), 404, "invalid_question", None)
     assert_error(http.get("/api/ask"), 405, "invalid_question", None)
+
+
+def test_api_errors_stay_json_when_the_interface_is_built(tmp_path):
+    (tmp_path / "index.html").write_text("<title>Ask Your KPIs</title>", encoding="utf-8")
+    http = App(dist=tmp_path).http
+    assert_error(http.get("/api/nothing"), 404, "invalid_question", None)
+    # The file server answers a GET here, so the status is 404 and not 405.
+    assert_error(http.get("/api/ask"), 404, "invalid_question", None)
 
 
 def test_the_session_limit_counts_questions_and_followups():

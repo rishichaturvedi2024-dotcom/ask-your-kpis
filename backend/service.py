@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 import time
 from pathlib import Path
 from typing import TypeVar
@@ -23,7 +24,7 @@ from backend.contracts import (
 from backend.database import Database
 from backend.errors import AppError, Rejected
 from backend.facts import build_facts
-from backend.hypothesis import MONTHS, check_numbers, check_plain
+from backend.hypothesis import MONTHS, check_caution, check_numbers, check_plain
 from backend.llm import BadModelOutput, LLMClient
 from backend.memory import PendingFollowups, SessionCounter
 from backend.metric import Metric
@@ -99,6 +100,8 @@ class Service:
                     return Answer(
                         kind="not_covered", question=question, message=message, usage=spent.usage
                     )
+                if attempt < ATTEMPTS:
+                    _check_baseline(question, plan)
                 sql = _checked(plan)
                 answer = self._run(question, plan, sql, spent)
                 break
@@ -197,7 +200,7 @@ class Service:
             retry = f"\n\nYour last text was refused: {reason}." if reason else ""
             try:
                 draft = self._call(self._explainer, user + retry, HypothesisDraft, spent)
-                reason = check_numbers(draft.text, facts)
+                reason = check_numbers(draft.text, facts) or check_caution(draft.text)
             except Rejected as error:
                 reason = error.reason
             if reason is None:
@@ -224,6 +227,30 @@ class Service:
         if sql == answer.sql:
             return None
         return Followup(id=self._followups.add(question, plan, sql), question=question, sql=sql)
+
+
+_NAMES_A_BASELINE = re.compile(
+    r"\b(?:year|yoy|annual\w*|compar\w*|versus|vs|against|than|since|from|between|before|"
+    r"earlier|ago)\b",
+    re.IGNORECASE,
+)
+
+
+def _check_baseline(question: str, plan: SqlPlan) -> None:
+    """Send a plan back once if it picked an unusual month to compare with.
+
+    Only once: wording we do not recognise could still ask for it, and the screen always names
+    the month used.
+    """
+    named = re.findall("|".join(rf"\b{name[:3]}" for name in MONTHS), question, re.IGNORECASE)
+    if _NAMES_A_BASELINE.search(question) or len(named) > 1:
+        return
+    year, month = int(plan.focus_period[:4]), int(plan.focus_period[5:])
+    previous = f"{year - 1}-12" if month == 1 else f"{year}-{month - 1:02d}"
+    if plan.baseline_period != previous:
+        raise Rejected(
+            f"the question names no month to compare with, so baseline_period must be {previous}"
+        )
 
 
 def _checked(plan: SqlPlan) -> str:

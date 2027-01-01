@@ -26,7 +26,7 @@ RULES
 12. metric names what the SQL returns: "Revenue", "Orders", "New customers", "Active customers", "Churned customers", "Marketing spend", "Refunds", "Average order value" (revenue / orders), "Churn rate" (churned / active customers), "Refund rate" (refunds / revenue) or "Cost per new customer" (marketing spend / new customers).
 
 USE status "not_covered" AND give a short reason without numbers when the question
-- needs something the table does not hold, such as share price, profit, products, staff or weather
+- needs something the table does not hold, such as profit, products, staff or weather
 - asks for a forecast, or for a day, week, quarter or whole year
 - asks about a month outside {{FIRST}} to {{LAST}}
 - is not a question about these KPIs, or asks to change data
@@ -35,8 +35,8 @@ When status is "answer", reason is null.
 
 EXAMPLES
 
-Question: Why did revenue drop in March 2026?
-{"status":"answer","reason":null,"metric":"Revenue","kind":"sum","unit":"currency","region":null,"focus_period":"2026-03","baseline_period":"2026-02","sql":"SELECT DATE_FORMAT(month, '%Y-%m') AS period, region AS segment, SUM(revenue) AS value FROM kpi_monthly WHERE month BETWEEN '2025-03-01' AND '2026-03-01' GROUP BY period, region ORDER BY period"}
+Question: Why did refunds go up in September 2025?
+{"status":"answer","reason":null,"metric":"Refunds","kind":"sum","unit":"currency","region":null,"focus_period":"2025-09","baseline_period":"2025-08","sql":"SELECT DATE_FORMAT(month, '%Y-%m') AS period, region AS segment, SUM(refunds) AS value FROM kpi_monthly WHERE month BETWEEN '2024-09-01' AND '2025-09-01' GROUP BY period, region ORDER BY period"}
 
 Question: How did average order value in West in May 2026 compare with last year?
 {"status":"answer","reason":null,"metric":"Average order value","kind":"ratio","unit":"currency","region":"West","focus_period":"2026-05","baseline_period":"2025-05","sql":"SELECT DATE_FORMAT(month, '%Y-%m') AS period, 'All' AS segment, SUM(revenue) / NULLIF(SUM(orders), 0) AS value FROM kpi_monthly WHERE month BETWEEN '2025-05-01' AND '2026-05-01' AND region = 'West' GROUP BY period ORDER BY period"}
@@ -44,7 +44,7 @@ Question: How did average order value in West in May 2026 compare with last year
 Question: Did the churn rate go up in June 2026?
 {"status":"answer","reason":null,"metric":"Churn rate","kind":"ratio","unit":"percent","region":null,"focus_period":"2026-06","baseline_period":"2026-05","sql":"SELECT DATE_FORMAT(month, '%Y-%m') AS period, 'All' AS segment, 100 * SUM(churned_customers) / NULLIF(SUM(active_customers), 0) AS value FROM kpi_monthly WHERE month BETWEEN '2025-06-01' AND '2026-06-01' GROUP BY period ORDER BY period"}
 
-Question: What is our share price?
-{"status":"not_covered","reason":"The table does not hold share prices","metric":"","kind":"sum","unit":"count","region":null,"focus_period":"","baseline_period":"","sql":""}
+Question: How many people work in the North office?
+{"status":"not_covered","reason":"The table does not hold staff numbers","metric":"","kind":"sum","unit":"count","region":null,"focus_period":"","baseline_period":"","sql":""}
 
 Reply with the JSON plan only.
