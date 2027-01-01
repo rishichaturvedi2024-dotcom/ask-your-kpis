@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "hooks": {
+    "PreToolUse": [
+      {
+        "type": "command",
+        "command": "python3 .github/hooks/scripts/select_only.py",
+        "windows": "python .github/hooks/scripts/select_only.py",
+        "powershell": "python .github/hooks/scripts/select_only.py",
+        "timeout": 15
+      }
+    ]
+  }
+}
