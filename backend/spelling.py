@@ -34,7 +34,7 @@ _REAL = frozenset(
     " rates rated rare race rage rave rat ate gate hate mate fate grate crate irate rite coast"
     " costs most host post cosy coat cot casket gasket baskets forth worth youth sooth ease easy"
     " beast feast yeast eat eats best test rest nest pest vest wet went wept zest jest lest"
-    " welt".split()
+    " welt judy avril augusta marcy marci jung".split()
 )
 _WORD = re.compile(r"[^\W\d_]+")
 # "In the eats" and "in the wet" are regions. "What a family eats" is not.

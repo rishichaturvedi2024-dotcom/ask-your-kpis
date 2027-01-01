@@ -30,6 +30,7 @@ def test_one_slip_is_put_right(typed, meant):
         "Do the numbers match? Is the older border post near the best of the rest?",
         "We lost the most at a fast rate, and the cost of our past sale was fair.",
         "AOV 2025-02",
+        "How many orders did Judy, Avril and Augusta handle?",
         "Did Jane hear the winner speak of speed, dates and shapes?",
         "What a family eats on a wet day in the forth week",
     ],

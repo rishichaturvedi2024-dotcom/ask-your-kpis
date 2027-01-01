@@ -252,26 +252,10 @@ def mentions(label: str) -> list[frozenset[str]]:
     return found
 
 
-_DENIES = re.compile(r"\b(?:no|not|lacks?|missing)\b|n't\b", re.IGNORECASE)
-_AROUND = re.compile(
-    r"\b\w+n't\b|\b(?:there|this|the|a|any|our|table|data|dataset|does|do|is|are|no|not|lacks?|missing|hold|held"
-    r"|have|contain|include|in|on|about|for|of|information|figures?|numbers?|rates?|available"
-    r"|tracked|measure|metric)\b|\W",
-    re.IGNORECASE,
-)
-
-
-def denies_a_measure(reason: str) -> bool:
-    """True for "the table does not hold churn data", which is false.
-
-    "It does not hold revenue by country" says more than that, so it may be right.
-    """
-    reason = re.sub(r"\brefund\b", "refunds", reason, flags=re.IGNORECASE)
-    if not _DENIES.search(reason) or not mentions(reason):
-        return False
+def without_measures(text: str) -> str:
     for pattern, _ in _MENTIONS:
-        reason = pattern.sub(" ", reason)
-    return not _AROUND.sub("", reason)
+        text = pattern.sub(" ", text)
+    return text
 
 
 # Comparing with the question

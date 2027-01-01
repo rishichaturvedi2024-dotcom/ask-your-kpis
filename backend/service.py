@@ -35,7 +35,8 @@ from backend.hypothesis import (
 from backend.intent import Asked, month_name, read_question
 from backend.llm import BadModelOutput, LLMClient
 from backend.memory import PendingFollowups, SessionCounter
-from backend.metric import Metric, denies_a_measure
+from backend.metric import Metric
+from backend.refusals import denies_what_it_holds
 from backend.sql_guard import check_shape, check_sql
 
 log = logging.getLogger("ask_your_kpis.service")
@@ -287,11 +288,7 @@ def _holds(months: tuple[str, str]) -> str:
 
 
 def _refuses_what_it_holds(plan: SqlPlan) -> bool:
-    """The months were checked before the model was asked, so it cannot refuse for those either."""
-    reason = plan.reason or ""
-    return plan.status == "not_covered" and (
-        denies_a_measure(reason) or "outside the data" in reason.lower()
-    )
+    return plan.status == "not_covered" and denies_what_it_holds(plan.reason or "")
 
 
 def _not_covered(plan: SqlPlan, months: tuple[str, str]) -> str | None:

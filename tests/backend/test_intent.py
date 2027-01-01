@@ -218,6 +218,9 @@ def test_everyday_wording_still_rules_out_other_measures(question, wrong):
         "How many orders are we going to get in January?",
         "Which part of the country made the least money in June?",
         "How did we do over Christmas?",
+        "How did June revenue compare with last summer?",
+        "Revenue in June versus the Christmas season",
+        "Did orders in June and July together rise?",
     ],
 )
 def test_wording_from_the_unseen_sets_is_refused_by_code(question):
@@ -231,6 +234,8 @@ def test_wording_from_the_unseen_sets_is_refused_by_code(question):
         "Did refunds rise after Christmas, in January 2026?",
         "Was September better for orders once the summer was over?",
         "Where did revenue fall the most in March 2026?",
+        "Did revenue spring up?",
+        "Did revenue spring back in May?",
         "Did orders and refunds move together in May 2026?",
         "I am going to a meeting. What were orders in May?",
     ],

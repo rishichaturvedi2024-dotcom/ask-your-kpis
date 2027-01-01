@@ -46,8 +46,15 @@ _FORECAST = re.compile(
     re.IGNORECASE,
 )
 _SEASON = re.compile(
-    r"\b(?:summer|winter|autumn|spring|(?:christmas|holiday|festive) (?:season|period)|christmas"
+    r"\b(?:summer|winter|autumn|spring(?! (?:up|back))"
+    r"|(?:christmas|holiday|festive) (?:season|period)|christmas"
     r"|easter|black friday)\b",
+    re.IGNORECASE,
+)
+# "June against last summer", but not "after Christmas, in January".
+_WITH_A_SEASON = re.compile(
+    rf"\b(?:than|against|versus|vs|to|compar\w* with|since|over|during|in|and)"
+    rf"(?: the| last| this)*\.? {_SEASON.pattern}",
     re.IGNORECASE,
 )
 _NEXT_MONTH = re.compile(r"\b(?:next|coming|upcoming|following) months?\b", re.IGNORECASE)
@@ -64,8 +71,10 @@ _SPAN = re.compile(r"\s*(?:to|through|thru|until|till|up to|-)\s*", re.IGNORECAS
 _TOTAL = re.compile(
     r"\b(?:total|sum|summed|altogether|combined|cumulative|added up|add up)\b", re.I
 )
+# "June and July together rise" adds the two. "Move together" does not.
+_AS_ONE = re.compile(r"(?<!move )(?<!moved )(?<!moving )(?<!go )\btogether\b|\bboth months\b", re.I)
 _TOGETHER = re.compile(
-    r"\b(?:together|plus|all told|in all(?! (?:the |four |our )*regions?)|both months)\b",
+    r"\b(?:plus|all told|in all(?! (?:the |four |our )*regions?)|summed up)\b",
     re.IGNORECASE,
 )
 _CHANGE = re.compile(
@@ -171,7 +180,9 @@ def read_question(question: str, months: Pair) -> Asked:
     mentions = _read_mentions(text, last)
     if _FORECAST.search(question) or (_NEXT_MONTH.search(question) and not mentions):
         return refused("This app shows what happened. It does not forecast.")
-    if asks_for_a_longer_period(question) or (_SEASON.search(question) and not mentions):
+    if asks_for_a_longer_period(question) or (
+        _SEASON.search(question) and (not mentions or _WITH_A_SEASON.search(question))
+    ):
         return refused(
             "This app compares single months, not days, weeks, quarters, whole years or runs of "
             f"months. Ask about one month, such as {month_name(last)}."
@@ -275,7 +286,7 @@ def _adds_up(text: str, mentions: list[_Mention]) -> bool:
         return False
     if _TOTAL.search(text):
         return True
-    if _TOGETHER.search(text) and not _CHANGE.search(text):
+    if _AS_ONE.search(text) or (_TOGETHER.search(text) and not _CHANGE.search(text)):
         return True
     between = text[mentions[0].end : mentions[1].start]
     opens = re.search(r"\bbetween (?:the )?$", text[: mentions[0].start], re.IGNORECASE)

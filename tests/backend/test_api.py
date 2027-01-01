@@ -291,6 +291,11 @@ def test_the_model_may_not_call_a_month_we_hold_outside_the_data():
     assert app.ask().json()["kind"] == "answer"
 
 
+def test_a_country_called_outside_the_data_stays_refused():
+    app = App(not_covered("Germany is outside the data"))
+    assert app.ask().json()["kind"] == "not_covered" and len(app.llm.calls) == 1
+
+
 def test_a_denial_repeated_is_still_a_plain_refusal():
     denial = not_covered("The table does not hold churn data")
     assert App(denial, denial).ask().json()["kind"] == "not_covered"

@@ -60,6 +60,7 @@ backend/
 ├── intent.py          # reads months and region from the question
 ├── periods.py         # spots questions about anything but single months
 ├── spelling.py        # puts right one slip in a month, region or measure, or asks
+├── refusals.py        # spots a refusal by the model that is not true
 ├── memory.py          # session counter, pending follow-ups
 ├── service.py         # the flow above
 └── prompts/           # planner.md, hypothesis.md (versioned)
