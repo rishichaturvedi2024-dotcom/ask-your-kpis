@@ -28,8 +28,8 @@ class Figure:
     is_change: bool
 
 
-_MONTH = r"(?:" + "|".join(f"{name}|{name[:3]}" for name in MONTHS) + r"|Sept)\b\.?"
-_NAMED = re.compile(rf"\b({_MONTH})(?:\s+of|,)?\s+(\d{{4}})(?![\d,.]*\d)", re.IGNORECASE)
+MONTH_NAME = r"(?:" + "|".join(f"{name}|{name[:3]}" for name in MONTHS) + "|Sept)"
+_NAMED = re.compile(rf"\b({MONTH_NAME}\b\.?)(?:\s+of|,)?\s+(\d{{4}})(?![\d,.]*\d)", re.IGNORECASE)
 _ISO = re.compile(r"(?<![\w$.,-])(\d{4}-\d{2})(?:-01)?(?![\w-])")
 _YEAR = re.compile(
     r"\b(?:in|during|since|until|early|late|mid|year)[\s-]+(\d{4})(?:'s)?"

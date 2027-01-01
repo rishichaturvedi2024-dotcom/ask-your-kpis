@@ -127,6 +127,21 @@ def test_an_unasked_for_baseline_is_sent_back_once():
     assert "baseline_period must be 2026-02" in app.llm.calls[1]["user"]
 
 
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Why did revenue decrease in March 2026?",
+        "Why did revenue decline in March?",
+        "Did marketing change revenue in Mar. 2026?",
+        "What decided March's revenue?",
+    ],
+)
+def test_a_word_that_starts_like_a_month_does_not_name_one(question):
+    app = App(plan(**YEAR_EARLIER), plan(), draft())
+    assert app.ask(question).json()["facts"]["baseline"]["period"] == "2026-02"
+    assert "baseline_period must be 2026-02" in app.llm.calls[1]["user"]
+
+
 def test_a_baseline_the_model_insists_on_is_shown_not_refused():
     app = App(plan(**YEAR_EARLIER), plan(**YEAR_EARLIER), draft())
     assert app.ask().json()["facts"]["baseline"]["period"] == "2025-03"
@@ -138,6 +153,11 @@ def test_a_baseline_the_model_insists_on_is_shown_not_refused():
         "How did revenue in March compare with last year?",
         "Is March revenue lower than March 2025?",
         "Revenue: March 2025, March 2026",
+        "Revenue: Mar. 2025, Mar. 2026",
+        "Revenue: Mar2025, Mar2026",
+        "March's revenue and Sept's",
+        "Mar / Feb revenue",
+        "Revenue in Jan and Feb 2026",
     ],
 )
 def test_a_baseline_the_question_names_is_kept(question):
@@ -387,6 +407,7 @@ def test_a_followup_waits_for_a_click_and_runs_what_was_shown():
         [not_covered()],
         [orders_plan(sql="DROP TABLE kpi_monthly")],
         [orders_plan(focus_period="2027-01")],
+        [orders_plan(baseline_period="2025-03")],  # a comparison nobody asked for
         [plan()],  # the same query again
         [AppError("model_down")],
         [BadModelOutput("bad", Usage())],
@@ -404,6 +425,12 @@ def test_a_failed_followup_never_fails_the_answer(script):
 def test_a_followup_question_is_checked_before_planning(question):
     app = App(plan(), draft(followup=question))
     assert app.ask().json()["followup"] is None
+
+
+def test_a_followup_keeps_a_baseline_its_question_names():
+    question = "How did orders in March 2026 compare with March 2025?"
+    app = App(plan(), draft(followup=question), orders_plan(**YEAR_EARLIER))
+    assert app.ask().json()["followup"]["question"] == question
 
 
 def test_a_followup_that_could_not_run_can_be_clicked_again():
