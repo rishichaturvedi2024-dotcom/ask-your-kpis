@@ -30,6 +30,7 @@ from backend.metric import (
     asked_metric,
     without_measure_names,
 )
+from backend.neighbours import narrowing_word
 from backend.periods import with_plain_months, without_asides
 from backend.ports import ModelStatus
 from backend.spelling import mistyped, respelled
@@ -74,10 +75,14 @@ _MISTYPED = mistyped(
 # Read only in "which region changed the most". "The best month" is another question.
 _MOST = frozenset("most least biggest largest smallest highest lowest fewest greatest".split())
 _SET_PHRASE = re.compile(
-    r"\b(?:the deal (?:with|here)|real quick(?:ly)?|(?:four|4) regions)\b", re.IGNORECASE
+    r"\b(?:the deal (?:with|here)|real quick(?:ly)?|(?<!of the )(?:four|4) regions)\b",
+    re.IGNORECASE,
 )
 # "Orders in N" must not become orders everywhere.
-_COMPASS = re.compile(r"(?<!['\u2019.\w])[NSEW]\b(?!\.?[gG]\b|['\u2019])")
+_COMPASS = re.compile(
+    r"(?<!['\u2019.\w])[NSEW]\b(?!\.?[gG]\b)"
+    r"|(?<=\bin )[nsew]\b(?!['\u2019])|(?<=\bthe )[nsew]\b(?!['\u2019])"
+)
 _QUESTION = re.compile(r"<question>(.*?)</question>", re.DOTALL)
 _HINTED_REGION = re.compile(rf"region is ({'|'.join(REGIONS)})\b")
 _WORD = re.compile(r"[^\W\d_]+")
@@ -112,6 +117,12 @@ def strange_word(question: str) -> str | None:
         if word.lower() not in known and word.lower() not in _MISTYPED:
             return word.lower() if check_plain(word) else ""
     return "" if re.search(r"\d", text) else None
+
+
+def _with_signs(question: str) -> str:
+    """The question with a sign for each month and region, as narrowing_word reads it."""
+    text = with_plain_months(respelled(without_asides(_SET_PHRASE.sub(" ", question))))
+    return _REGION.sub(" \u0003 ", _YEAR.sub(" \u0002 ", without_months(text, " \u0002 ")))
 
 
 def write_sql(metric: Metric, region: str | None, focus: str, baseline: str) -> str:
@@ -181,6 +192,12 @@ class RulesModel:
             )
         if word == "":
             return _refuse(STRANGE_NUMBER)
+        word = narrowing_word(_with_signs(question))
+        if word:
+            return _refuse(
+                "This online demo runs on fixed rules, and they cannot tell what the word "
+                f'"{word[:30]}" adds to the question. {GUIDE}'
+            )
         metric = asked_metric(question) or asked_in_other_words(question)
         asked = read_question(question, self._months)
         if metric is None or not asked.pairs:

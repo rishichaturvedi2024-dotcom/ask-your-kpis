@@ -63,7 +63,11 @@ _RUN = re.compile(
     re.IGNORECASE,
 )
 _DAY = r"(?:0?[1-9]|[12]\d|3[01])"
-_AT_AN_HOUR = re.compile(r"\b(?:[01]?\d|2[0-3])(?:[:.][0-5]\d)? ?(?:am|pm)\b", re.IGNORECASE)
+_AT_AN_HOUR = re.compile(
+    r"\bmy (?:[01]?\d|2[0-3])(?:[:.][0-5]\d)? ?(?:am|pm)\b"
+    r"|\b(?:[01]?\d|2[0-3])(?:[:.][0-5]\d)? ?(?:am|pm) (?:meeting|call|review)\b",
+    re.IGNORECASE,
+)
 _SHORT = re.compile(
     r"\b(?:weeks?|weekly|weekends?|fortnights?|daily|yesterday|today|tomorrow"
     r"|this (?:morning|afternoon|evening)|tonight|(?:(?<!cyber )mon|tues|wednes|thurs"
@@ -79,8 +83,9 @@ _SHORT = re.compile(
 
 
 _OWN_DAYS = re.compile(
-    r"\b(?:leave|on holiday|vacation|away|off|sick|ill)(?: for)?(?: the)?(?: last| past)? [\w-]+ "
-    r"(?:days?|weeks?)\b|\b(?:ask\w*|question|call|meeting|here|busy)\b(?: [\w']+){0,4} today\b",
+    r"\bi(?:'m|'ve)?\b(?: \w+){0,3} (?:on leave|leave|on holiday|on vacation|away|off|sick|ill)"
+    r"(?: for)?(?: the)?(?: last| past)? [\w-]+ (?:days?|weeks?)\b"
+    r"|\b(?:ask\w*|question|call|meeting|busy)\b(?: [\w']+){0,4} today\b",
     re.IGNORECASE,
 )
 # "Did Valentine's Day help revenue in February" and "the weekly report says" ask about a month.

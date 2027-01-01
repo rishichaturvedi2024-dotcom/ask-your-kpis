@@ -104,7 +104,10 @@ _PART_OF_THE_CUSTOMERS = re.compile(
     r"|clients)\b"
     r"|\bcustomers\b(?: \w+)? (?:c[ao]me|coming|won|returned|reactivated)\b"
     r"(?! (?:to|in|from|by)\b)"
-    r"|\b(?:returning|repeat|reactivated|won-back) customers\b",
+    r"|\b(?:returning|repeat|reactivated|won-back|inactive) customers\b|\bw[io]n back\b"
+    r"|\bnot active customers\b|\bjoined and left\b"
+    r"|\b(?:new|existing|active|lost|loyal) (?:customers|clients) (?:\w+ )?(?:spen[dt]|spending|buy"
+    r"|bought|ordered|left|leave|quit|returned|brought)\b",
     re.IGNORECASE,
 )
 # "Cancelled orders" are not all orders, and "under budget" needs a budget to compare with.
@@ -113,7 +116,12 @@ _KIND_OF_ORDER = re.compile(
     r"|first(?:[ -]time)?"
     r"|online|bulk) orders\b"
     r"|\borders (?:\w+ )?(?:were|was|got|been|get) (?:cancell?ed|returned|refunded|delayed|late)\b"
-    r"|\border cancell?ations?\b",
+    r"|\border cancell?ations?\b|\bhow many (?:orders|sales) (?:did|do) (?:we|you) (?:not|lose"
+    r"|miss)\b"
+    r"|\borders (?:\w+ )?(?:had|have|has|were|was|with) (?:\w+ )?(?:wrong|problems?|issues?"
+    r"|errors?)\b"
+    r"|\bhow many orders did (?!we\b|you\b|they\b|the\b|our\b|customers|people|clients"
+    r"|north|south|east|west)\w+ \w+",
     re.IGNORECASE,
 )
 _TARGET = re.compile(
@@ -129,10 +137,18 @@ _OTHER_SPLIT = re.compile(
     re.IGNORECASE,
 )
 _COUNT_OF_REFUNDS = re.compile(
-    r"\brefunds?\b.*\b(?:as a (?:number|count)|not (?:in )?(?:dollars|money|value))\b",
+    r"\b(?:how many|number of|count of) refunds\b|\brefund count\b"
+    r"|\brefunds?\b.*\b(?:as a (?:number|count)|not (?:in )?(?:dollars|money|value))\b",
     re.IGNORECASE,
 )
-_PART_OF_A_MONTH = re.compile(rf"(?<!as )\b(?:late|early|mid)[ -]{MONTH_NAME}\b", re.IGNORECASE)
+_PART_OF_A_MONTH = re.compile(
+    rf"(?<!as )\b(?:late|early|mid)[ -]{MONTH_NAME}\b"
+    rf"|\b(?:at|in|during|for|over) the (?:very )?(?:beginning|start|middle) of"
+    rf" (?:the month|{MONTH_NAME})\b"
+    r"|^(?!.*\bactive customers\b).*\b(?:at|in) the (?:very )?end of"
+    rf" (?:the month|{MONTH_NAME})\b",
+    re.IGNORECASE,
+)
 _NOT_A_LOOKUP = re.compile(
     r"\bhow (?:can|could|should|do|to|would|might)(?: (?:i|we|you))? (?:best )?(?:improve|stop|get"
     r"|increase|reduce|raise|lower|boost|cut|win|keep|fix|prevent|avoid|attract|grow|sell)\b"
@@ -141,11 +157,18 @@ _NOT_A_LOOKUP = re.compile(
     r"|\bwhat(?:'s| is) an? (?!sudden)|\bwhat (?:does|do)\b.*\bmean\b|\bdefin(?:e|ition)\b"
     r"|\bhow (?:is|are|was|do|does|did)\b.*\b(?:worked out|calculated?|computed?|measured?)\b"
     r"|\bwho (?:is|are|was|were|runs|leads|manages|owns) (?:the|our|in|my|head|responsible)\b"
+    r"|\bhow long (?:did|do|does|is|are|was|were|has|have)\b"
+    r"|\bhow (?:fast|quickly|soon) (?:did|do|does) (?:we|\w+ (?:get|got))\b"
     r"|\bmeaning of\b|\bmy (?:order|refund|money|parcel|package|delivery|account)\b"
     r"|\b(?:have|get|want|need|request) (?:a|my) refund\b|\bin order\?",
     re.IGNORECASE,
 )
+_WORKERS = (
+    r"(?:managers?|boss(?:es)?|directors?|executives?|staff|interns?|owners?|ceo|cfo|colleagues?)"
+)
 _STAFF = re.compile(
+    rf"\b{_WORKERS} (?:\w+ )?(?:make|made|earn\w*|got|cost)\b|\bpromotions? of\b"
+    r"|\bgot (?:a )?promotions?\b|\bpromoted\b|\b(?:join|joined) (?:the|a|our) (?:meeting|call)\b|"
     r"\b(?:left|leave|joined|join|quit) the (?:company|team|business|firm)\b"
     r"|\b(?:employees?|headcount)\b",
     re.IGNORECASE,
@@ -153,6 +176,36 @@ _STAFF = re.compile(
 # "Orders after June" leaves the month open.
 _UNPLACED = re.compile(
     r"\b(?:what|how)\b.*(?<!month )(?<!months )\b(?:after|before)(?: the)? $", re.IGNORECASE
+)
+_SOME_REGION = re.compile(
+    r"\b(?:one|two|three|2|3|my|another|other|a|some|certain|biggest|largest|smallest)"
+    r"(?: of (?:the|our)(?: four| 4)?)? (?:regions?|zones?|areas?|territory)\b|\bzone \w+\b",
+    re.IGNORECASE,
+)
+# Nothing in the table says what is normal, and a peak or "the start of the year" is no month.
+_VAGUE_BASELINE = re.compile(
+    r"\b(?:compar\w*(?: \w+)? (?:with|to)|against|vs\.?|versus|than|since)(?: in| at)? (?:the "
+    r"|a |an"
+    r" |its |our )?(?:beginning|start|previous peak|last peak|peak|normal month|usual month"
+    r"|average month|typical month|best month|worst month|record|rest|everything|whole company)\b",
+    re.IGNORECASE,
+)
+_GROWTH_OF_GROWTH = re.compile(
+    r"\bgrowth (?:change|slow|speed|accelerate|decelerate)\w*\b|\bthe growth of\b"
+    r"|\bchurn\w* in (?:the|their) first (?:month|week|year)\b",
+    re.IGNORECASE,
+)
+_TWO_SIDES = re.compile(
+    r"\bhow many (?:\w+ )?(?:ads?|adverts?|campaigns?|promotions?)\b|\bmarketing team\b"
+    r"|\b(?:saw|see|watched|clicked|noticed)(?: on)? (?:our|the|an?) (?:ads?|adverts?|campaigns?)\b"
+    r"|\b(?:ads?|adverts?|campaigns?|promotions?|marketing)\b (?:\w+ ){0,2}(?:attention|clicks?"
+    r"|views"
+    r"|worth it|pa(?:y|id) off|effective|perform\w*|work|worked)\b|"
+    r"\b(?:make|made|earn\w*)\b.*\bmoney\b.*\bspen[dt]\b"
+    r"|\b(?:ads?|adverts?|campaigns?|promotions?|marketing)\b(?: \w+){0,2} (?:bring|brought|earn\w*"
+    r"|make|made|generated?|return\w*)\b|\b(?:returns?|results?) (?:on|of|from) (?:our |the )?"
+    r"(?:ads?|adverts?|campaigns?|promotions?|marketing|spend)\b",
+    re.IGNORECASE,
 )
 _SPAN = re.compile(r"\s*(?:to|through|thru|until|till|up to|-)\s*", re.IGNORECASE)
 _TOTAL = re.compile(
@@ -170,7 +223,8 @@ _TOGETHER = re.compile(
 _CHANGE = re.compile(
     r"\b(?:chang\w*|mov\w*|go|went|gone|r[io]se\w*|rising|f[ae]ll\w*|grow\w*|grew|drop\w*|declin\w*"
     r"|increas\w*|decreas\w*|up|down|differ\w*|compar\w*|climb\w*|shr[aiu]nk\w*|jump\w*|slid\w*"
-    r"|improv\w*|worse\w*|dip\w*|recover\w*|rebound\w*|swing|swung|shift\w*|evol\w*|vari(?:ed|ation|ance)|los[et]|gain\w*)\b",
+    r"|improv\w*|worse\w*|dip\w*|recover\w*|rebound\w*|swing|swung|shift\w*|evol\w*|vari(?:ed"
+    r"|ation|ance)|los[et]|gain\w*)\b",
     re.IGNORECASE,
 )
 
@@ -218,9 +272,9 @@ def asks_which_region(question: str) -> bool:
     return bool(_RANKS.search(question))
 
 
-def without_months(text: str) -> str:
+def without_months(text: str, sign: str = " ") -> str:
     """Without the months it names, in words such as "three months ago" too."""
-    return _MONTHS_BACK.sub(" ", _MENTION.sub(" ", text))
+    return _MONTHS_BACK.sub(sign, _MENTION.sub(sign, text))
 
 
 @dataclass(frozen=True)
@@ -305,6 +359,14 @@ def read_question(question: str, months: Pair) -> Asked:
             "This app shows how a measure changed in one month. It does not give advice or "
             "definitions, and it cannot look up a single order."
         )
+    if _TWO_SIDES.search(question):
+        return refused("The table holds what marketing cost, not what it did or brought in.")
+    if _VAGUE_BASELINE.search(question):
+        return refused("Name the month to compare with, such as the month before.")
+    if _GROWTH_OF_GROWTH.search(question):
+        return refused("Ask how the measure itself changed: the table holds no growth rates.")
+    if _SOME_REGION.search(question) and not _REGION.search(question):
+        return refused("Name the region you mean: North, South, East or West.")
     if corrects_itself(question):
         return refused("This question corrects itself. Ask again with only what you mean.")
     region = misspelled_region(question)

@@ -24,7 +24,7 @@ from backend.sql_guard import check_shape, check_sql
 from tests.accuracy.questions import EXAM, PRACTICE
 from tests.accuracy.run import judge, totals
 from tests.accuracy.variety import SEEN, VARIETY
-from tests.backend import blind_questions
+from tests.backend import blind_questions, narrow_questions
 
 MONTHS = ("2025-01", "2026-12")
 EVERY_MONTH = [previous("2026-12", back) for back in range(24)]
@@ -166,6 +166,25 @@ def test_a_second_testers_question_is_answered_as_meant(service, case):
 @pytest.mark.parametrize("question", blind_questions.REFUSED)
 def test_a_second_testers_question_without_an_answer_is_refused(service, question):
     assert service.ask(question, question[:60]).kind == "not_covered"
+
+
+@pytest.mark.parametrize("question", narrow_questions.NARROWED)
+def test_a_question_about_a_part_is_not_answered_with_the_total(service, question):
+    assert service.ask(question, question[:60]).kind == "not_covered"
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How did revenue fall in March while I was off for the last two weeks?",
+        "How many orders did North do in March?",
+        "How many people left in March?",
+        "How did unexpected churn change in March 2026?",
+        "How did revenue change across the four regions in March?",
+    ],
+)
+def test_small_talk_beside_a_measure_still_gets_an_answer(service, question):
+    assert service.ask(question, question[:60]).kind == "answer"
 
 
 def test_the_known_questions_are_never_answered_wrongly(service):

@@ -268,9 +268,9 @@ def mentions(label: str) -> list[frozenset[str]]:
     return found
 
 
-def without_measures(text: str) -> str:
+def without_measures(text: str, sign: str = "") -> str:
     for pattern, _ in _MENTIONS:
-        text = pattern.sub(" ", text)
+        text = pattern.sub(f" {sign} ", text)
     return text
 
 
@@ -342,7 +342,7 @@ _EVERYDAY: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"purchases?|transactions?", "orders"),
         (r"(?:our |the )?(?:ads?|adverts?|campaigns?|promotions?)(?: (?:spend|spending|costs?"
          r"|budget))?", "marketing spend"),
-        (r"(?:ma[dk]e|making|earn(?:ed|ing)?|take|took|bring in|brought in)"
+        (r"(?<=we )(?:ma[dk]e|earn(?:ed|ing)?|take|took|bring in|brought in)"
          r"(?: (?:more|less|any|much|as|so|the|enough))* money", "revenue"),
         (rf"takings|income|earnings|(?:how much|money){_FEW} (?:earn\w*|make|made|took|take|taken"
          rf"|bring in|brought in|c[ao]me in|coming in)", "revenue"),
@@ -361,11 +361,14 @@ def _in_own_words(question: str) -> str:
     return _ASIDE.sub(" ", " ".join(question.split()))
 
 
-def without_measure_names(question: str) -> str:
-    """What is left without the names of measures. Everyday wording for them stays."""
+def without_measure_names(question: str, sign: str = "") -> str:
+    """What is left without the names of measures, or with `sign` in place of each.
+
+    Everyday wording for them stays.
+    """
     for pattern, _ in _RATIO_NAMES:
-        question = pattern.sub(" ", question)
-    return without_measures(question)
+        question = pattern.sub(f" {sign} ", question)
+    return without_measures(question, sign)
 
 
 def asked_metric(question: str) -> Metric | None:
@@ -391,7 +394,9 @@ _PART_OF_ITSELF = re.compile(
     r"(?: (?:all|the|our|total|these|those))* (?:churn|lost|refund|new|active|orders|marketing)",
     re.IGNORECASE,
 )
-_COUNTS = re.compile(r"\b(?:how many|number of|count|total|customers?)\b", re.IGNORECASE)
+_COUNTS = re.compile(
+    r"\b(?:how many|number of|count|total|customers?|numbers?|volume|amount)\b", re.IGNORECASE
+)
 _TYPICAL = re.compile(r"\b(?:average|avg|mean|typical|usual)\b", re.IGNORECASE)
 _WORTH = re.compile(r"\b(?:worth|value|size)\b", re.IGNORECASE)
 _MARKETING = re.compile(r"\b(?:marketing|ads?|advert\w*)\b", re.IGNORECASE)
