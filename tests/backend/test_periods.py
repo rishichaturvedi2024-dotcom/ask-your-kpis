@@ -88,6 +88,8 @@ ONE_MONTH = [
     "Is May also higher than last year?",
     "Explain how May revenue compares with last year",
     "Is March ahead of last year?",
+    "Is March ahead in the West compared with last year?",
+    "Is revenue for May also higher than last year?",
     "Was revenue in March ahead of last year?",
     "Was March on track compared with last year?",
     "Was revenue in March on target versus last year?",

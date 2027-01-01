@@ -39,13 +39,13 @@ _OTHER_MONTH = re.compile(
     r"|\b(?:this|last|latest|past|previous|current|same|most recent) month\b",
     re.IGNORECASE,
 )
-# "May" and "march" as verbs: "may have dropped", "may I see", "why may orders", "march on in".
+# "May" and "march" as verbs: "may have dropped", "may I see", "why may orders", "march on in 2026".
 # "Did May have", "May has" and "is March ahead of" are months.
 _VERB = re.compile(
-    r"(?<!did )(?<!does )(?<!is )(?<!was )(?<!in )"
+    r"(?<!did )(?<!does )(?<!is )(?<!was )(?<!in )(?<!for )"
     r"\bmay (?:have|be|not|also(?! has)|i|we|you|they|it|explain|account)\b"
     r"|\b(?:why|how|what|who|which) (?-i:may)\b(?! 20\d\d)"
-    r"|\bmarch (?:on|ahead|upwards?|downwards?) in\b",
+    r"|\bmarch (?:on|ahead|upwards?|downwards?) in 20\d\d\b",
     re.IGNORECASE,
 )
 _WORD = re.compile(r"[^\W\d_]+")
