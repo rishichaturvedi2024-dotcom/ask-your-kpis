@@ -59,6 +59,7 @@ _BASELINE_NEXT = re.compile(
     r"\b(?:since|than|versus|vs\.?|against|from|compared (?:with|to)|over)(?: in| for)?(?: the)? $",
     re.IGNORECASE,
 )
+_SINCE = re.compile(r"\bsince(?: the)?(?: end of| start of| beginning of)? $", re.IGNORECASE)
 _SPAN = re.compile(r"\s*(?:to|through|thru|until|till|up to|-)\s*", re.IGNORECASE)
 _TOTAL = re.compile(
     r"\b(?:total|sum|summed|altogether|combined|cumulative|added up|add up)\b", re.I
@@ -142,7 +143,13 @@ class Asked:
         metric = asked_metric(self.question)
         if metric:
             lines += [f"metric is {metric.label}", f"kind is {metric.kind}"]
-        return "Code read this from the question: " + ", ".join(lines) + "."
+        found = "Code read this from the question: " + ", ".join(lines) + "."
+        if _RANKS.search(self.question):
+            found += (
+                " Return every region for every month, with ORDER BY period and no LIMIT. "
+                "Code finds which region changed the most."
+            )
+        return found
 
 
 def read_question(question: str, months: Pair) -> Asked:
@@ -249,8 +256,9 @@ def _years(index: int, found: list, last: str, shared: int | None, text: str) ->
         return {usual}  # "March against March 2025"
     for other in found[index + 1 :]:
         if other[3] and _COMPARES.search(text[found[index][1] : other[0]]):
-            # "August against May 2026" is later, and so may "January against October 2025" be.
-            return {other[3]} if month > other[2] else {other[3], other[3] + 1}
+            # A month without a year is its latest one: "January against October 2025".
+            later = month <= other[2] and f"{other[3] + 1}-{month:02d}" <= last
+            return {other[3] + later}
         if other[3]:  # "Jan and Feb 2026", "December to February 2026"
             return {other[3], other[3] - 1} if month > other[2] else {other[3]}
     for other in reversed(found[:index]):
@@ -288,6 +296,9 @@ def _pairs(text: str, mentions: list[_Mention], last: str) -> frozenset[Pair]:
 
     if len(mentions) == 1:
         mention = mentions[0]
+        since = {(last, period) for period in mention.periods if period != last}
+        if since and _SINCE.search(text[: mention.start]):
+            return frozenset(since)  # from that month until now
         pairs = {(focus, previous(focus, back)) for focus in mention.periods}
         if back == 12 and re.match(r"\W*(?:of )?last y(?:ea)?r\b", text[mention.end :], re.I):
             # "March last year" can be the month asked about.

@@ -283,7 +283,12 @@ def test_the_model_may_not_deny_a_measure_the_table_holds():
     app = App(not_covered("The table does not hold churn data"), plan(), draft())
     body = app.ask().json()
     assert body["kind"] == "answer"
-    assert "the table holds that measure" in app.llm.calls[1]["user"]
+    assert "the table holds that" in app.llm.calls[1]["user"]
+
+
+def test_the_model_may_not_call_a_month_we_hold_outside_the_data():
+    app = App(not_covered("The month is outside the data"), plan(), draft())
+    assert app.ask().json()["kind"] == "answer"
 
 
 def test_a_denial_repeated_is_still_a_plain_refusal():

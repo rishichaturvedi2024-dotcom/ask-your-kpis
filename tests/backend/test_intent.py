@@ -38,7 +38,7 @@ def test_what_an_answerable_question_names(case):
         # Either month can come first when the question compares them.
         ("Compare March 2026 with June 2026", {("2026-03", "2026-06"), ("2026-06", "2026-03")}),
         ("How has revenue moved since March 2026?",
-         {("2026-12", "2026-03"), ("2026-03", "2026-02")}),
+         {("2026-12", "2026-03")}),
         ("How did March 2026 compare with three months earlier?", {("2026-03", "2025-12")}),
         ("In 2025, how did March do?", {("2025-03", "2025-02")}),
         ("Revenue in March last year", {("2026-03", "2025-03"), ("2025-03", "2025-02")}),
@@ -47,7 +47,9 @@ def test_what_an_answerable_question_names(case):
          {("2026-01", "2025-12"), ("2026-12", "2026-01"), ("2026-01", "2026-12")}),
         ("Revenue in August against May 2026", {("2026-08", "2026-05")}),
         ("Did orders in January beat October 2025?",
-         {("2026-01", "2025-10"), ("2025-10", "2025-01"), ("2025-01", "2025-10")}),
+         {("2026-01", "2025-10")}),
+        ("Orders since June 2025", {("2026-12", "2025-06")}),
+        ("Since May was slow, how did orders do in June?", {("2026-06", "2026-05")}),
         ("Why may revenue have dropped?", {("2026-12", "2026-11")}),
     ],
 )  # fmt: skip
@@ -235,3 +237,10 @@ def test_wording_from_the_unseen_sets_is_refused_by_code(question):
 )
 def test_similar_wording_is_still_answered(question):
     assert read_question(question, MONTHS).refusal is None
+
+
+def test_the_region_that_changed_most_is_left_to_code():
+    """The model sorted by a window function, which the guard refuses, and so gave an error."""
+    asked = read_question("Which region's refunds moved the most in May?", MONTHS)
+    assert asked.refusal is None and "every region" in asked.hint()
+    assert "every region" not in read_question("Refunds in May", MONTHS).hint()

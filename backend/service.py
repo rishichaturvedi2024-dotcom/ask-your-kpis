@@ -114,7 +114,7 @@ class Service:
             try:
                 plan = self._plan(asked, months, reason, spent)
                 if attempt < ATTEMPTS and _refuses_what_it_holds(plan):
-                    raise Rejected("that is not so: the table holds that measure, so use it")
+                    raise Rejected("that is not so: the table holds that, so answer the question")
                 message = _not_covered(plan, months)
                 if message:
                     return Answer(
@@ -287,7 +287,11 @@ def _holds(months: tuple[str, str]) -> str:
 
 
 def _refuses_what_it_holds(plan: SqlPlan) -> bool:
-    return plan.status == "not_covered" and denies_a_measure(plan.reason or "")
+    """The months were checked before the model was asked, so it cannot refuse for those either."""
+    reason = plan.reason or ""
+    return plan.status == "not_covered" and (
+        denies_a_measure(reason) or "outside the data" in reason.lower()
+    )
 
 
 def _not_covered(plan: SqlPlan, months: tuple[str, str]) -> str | None:
