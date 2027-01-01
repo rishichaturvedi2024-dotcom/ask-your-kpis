@@ -201,16 +201,16 @@ ul {
   outline-color: var(--white);
 }
 
+/* Always on the page, because a screen reader only announces a change in what is already there. */
 .ask-notes {
-  display: none;
+  display: flex;
   justify-content: space-between;
   gap: 24px;
-  margin-top: 10px;
   font-weight: 600;
 }
 
 .ask-notes[data-open="true"] {
-  display: flex;
+  margin-top: 10px;
 }
 
 #question-count {

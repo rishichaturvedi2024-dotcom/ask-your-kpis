@@ -286,6 +286,18 @@ describe("follow-up", () => {
     expect(screen.queryByText(/Not run yet/)).not.toBeInTheDocument();
   });
 
+  it("is never said to be unused once it has failed, even after another question", async () => {
+    const { client, runFollowup, user } = await show(fixtures.answer);
+    expect(screen.getByText(/Not run yet/)).toBeVisible();
+    runFollowup.mockRejectedValue(fail("db_down"));
+    await user.click(run());
+    vi.mocked(client.ask).mockReturnValue(new Promise(() => {}));
+    await user.type(box(), " again{Enter}");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByText(/It gave no answer yet/)).toBeVisible();
+    expect(screen.queryByText(/Not run yet/)).not.toBeInTheDocument();
+  });
+
   it.each(["followup_gone", "session_limit"] as const)(
     "is used up after %s",
     async (code) => {

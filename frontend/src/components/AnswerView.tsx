@@ -310,7 +310,7 @@ function FollowupOffer({
         sql={followup.sql}
         note={
           shown.followupState === "ready"
-            ? `${written}. It gave no answer yet.`
+            ? `${written}. ${problem ? "It gave no answer yet." : "Not run yet."}`
             : `${written}.`
         }
         open

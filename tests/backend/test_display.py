@@ -2,7 +2,7 @@
 
 import pytest
 
-from backend.display import describe, show
+from backend.display import _line, describe, show
 from tests.backend.test_claims import facts_of
 
 
@@ -35,3 +35,8 @@ def test_a_small_ratio_keeps_digits_that_count():
 def test_a_rate_gets_another_decimal_when_one_would_not_add_up():
     text = describe(facts_of("Churn rate", None, "2026-06", "2026-05"))
     assert "Churn rate: fell by 0.06 percentage points, from 3.03% to 2.97%" in text
+
+
+def test_a_tiny_change_is_not_called_zero_percent():
+    line = _line("Orders", "count", 18_770, 18_773, -3, -0.016)
+    assert line == "- Orders: fell by 3, from 18,773 to 18,770"

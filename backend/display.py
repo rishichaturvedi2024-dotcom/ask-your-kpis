@@ -47,7 +47,9 @@ def _line(
         return f"- {name}: almost unchanged at {now}"
     if unit == "percent":
         change = change.replace("%", " percentage points")
-    share = "" if pct is None or unit == "percent" else f" ({show(abs(pct), 'percent')})"
+    # "(0.0%)" beside a move would read as no move at all.
+    shown = pct is not None and unit != "percent" and round(abs(pct), 1) > 0
+    share = f" ({show(abs(pct), 'percent')})" if shown else ""
     way = "rose" if delta > 0 else "fell"
     return f"- {name}: {way} by {change}{share}, from {then} to {now}"
 

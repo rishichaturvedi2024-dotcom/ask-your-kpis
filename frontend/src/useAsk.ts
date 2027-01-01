@@ -150,7 +150,7 @@ export function useAsk(client: Client) {
     controller.current?.abort();
     setShown((now) =>
       now.kind === "answer"
-        ? { ...now, nameQuestion: true, followupProblem: null }
+        ? { ...now, nameQuestion: true }
         : now,
     );
     setPending(null);
