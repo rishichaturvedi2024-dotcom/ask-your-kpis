@@ -4,7 +4,7 @@ import pytest
 
 from backend.contracts import MEASURES, REGIONS
 from backend.errors import Rejected
-from backend.facts import build_facts
+from backend.facts import build_facts, months_returned
 from backend.metric import Metric
 from tests.backend.fakes import FakeDatabase, orders_plan, plan
 
@@ -38,8 +38,8 @@ TWO = {"2026-02": regions(100, 100, 100, 200), "2026-03": regions(101, 99, 100, 
 
 
 def test_comparison_split_and_trend():
-    raw = rows({"2026-01": regions(1, 2, 3, 4)} | TWO)
-    facts, checked = build_facts(plan(), REVENUE, raw, measures(TWO))
+    three = {"2026-01": regions(1, 2, 3, 4)} | TWO
+    facts, checked = build_facts(plan(), REVENUE, rows(three), measures(three))
     assert (facts.focus.value, facts.baseline.value, facts.delta) == (420, 500, -80)
     assert facts.delta_pct == -16
     assert [item.segment for item in facts.by_segment] == ["West", "North", "South", "East"]
@@ -56,7 +56,7 @@ def test_planted_story_matches_the_generated_rows():
         plan(),
         REVENUE,
         database.run_query("revenue"),
-        database.fetch_measures("2026-03", "2026-02", None),
+        database.fetch_measures("2025-03", "2026-03", None),
     )
     total = sum(row.revenue for row in database.rows if f"{row.month:%Y-%m}" == "2026-03")
     assert facts.focus.value == float(total)
@@ -76,7 +76,7 @@ def test_planted_story_matches_the_generated_rows():
 
 def test_region_scope_has_no_split_and_one_set_of_drivers():
     database = FakeDatabase()
-    own = database.fetch_measures("2026-03", "2026-02", "West")
+    own = database.fetch_measures("2026-02", "2026-03", "West")
     raw = [{"period": r["period"], "segment": "West", "value": r["revenue"]} for r in own]
     facts, _ = build_facts(plan(region="West"), REVENUE, raw, own)
     assert facts.by_segment == []
@@ -127,7 +127,7 @@ def test_swapped_regions_are_refused_even_though_the_total_is_right():
 def test_an_all_total_is_compared_with_every_region():
     totals = {period: {"All": sum(found.values())} for period, found in TWO.items()}
     facts, _ = build_facts(plan(), REVENUE, rows(totals), measures(TWO))
-    assert facts.delta == -80 and facts.by_segment == []
+    assert facts.delta == -80 and facts.by_segment[0].segment == "West"
     totals["2026-03"]["All"] -= 100
     with pytest.raises(Rejected):
         build_facts(plan(), REVENUE, rows(totals), measures(TWO))
@@ -137,9 +137,39 @@ def test_rounding_in_the_query_is_allowed():
     exact = {period: {name: value + Decimal("0.4") for name, value in found.items()}
              for period, found in TWO.items()}  # fmt: skip
     rounded = Metric("revenue", tolerance=Decimal("0.5"))
-    build_facts(plan(), rounded, rows(TWO), measures(exact))
+    facts, _ = build_facts(plan(), rounded, rows(TWO), measures(exact))
+    # Every figure shown is the exact one, so rounded regions cannot add up to a wrong total.
+    assert (facts.focus.value, facts.baseline.value) == (421.6, 501.6)
+    assert facts.by_segment[0].focus == 120.4
+    assert facts.trend[-1].value == 421.6
     with pytest.raises(Rejected):
         build_facts(plan(), REVENUE, rows(TWO), measures(exact))
+
+
+THREE = {"2026-01": regions(5, 6, 7, 8)} | TWO
+
+
+@pytest.mark.parametrize("region", REGIONS)
+def test_a_wrong_month_inside_the_trend_is_refused(region):
+    wrong = THREE | {"2026-01": THREE["2026-01"] | {region: Decimal(0)}}
+    with pytest.raises(Rejected, match="not Revenue for 2026-01"):
+        build_facts(plan(), REVENUE, rows(wrong), measures(THREE))
+
+
+def test_a_month_the_query_skipped_is_still_in_the_trend():
+    wide = {"2025-12": regions(1, 1, 1, 1)} | THREE
+    skipped = {period: found for period, found in wide.items() if period != "2026-01"}
+    raw = rows(skipped)
+    assert months_returned(plan(), raw) == ("2025-12", "2026-03")
+    facts, checked = build_facts(plan(), REVENUE, raw, measures(wide))
+    assert [(p.period, p.value) for p in facts.trend][:2] == [("2025-12", 4), ("2026-01", 26)]
+    assert len(checked) == 12
+
+
+def test_an_incomplete_month_in_our_own_query_is_refused():
+    own = [row for row in measures(THREE) if (row["period"], row["region"]) != ("2026-01", "West")]
+    with pytest.raises(Rejected, match="complete data for 2026-01"):
+        build_facts(plan(), REVENUE, rows(TWO), own)
 
 
 def test_missing_rows_in_our_own_query_are_refused():
@@ -216,3 +246,11 @@ def test_rows_outside_the_region_are_refused():
     values = {"2026-02": {"East": 1}, "2026-03": {"East": 1}}
     with pytest.raises(Rejected, match="West"):
         build_facts(plan(region="West"), REVENUE, rows(values), measures(TWO))
+
+
+def test_a_month_missing_from_the_table_is_not_a_gap_in_the_trend():
+    data = {"2026-01": TWO["2026-02"]} | TWO
+    del data["2026-02"]
+    jump = plan(baseline_period="2026-01")
+    with pytest.raises(Rejected, match="no complete data for 2026-02"):
+        build_facts(jump, REVENUE, rows(data), measures(data))

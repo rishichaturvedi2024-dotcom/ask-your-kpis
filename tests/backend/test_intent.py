@@ -1,0 +1,185 @@
+"""What code reads from a question, and the plans it then refuses."""
+
+import pytest
+
+from backend.errors import Rejected
+from backend.intent import read_question
+from backend.metric import Metric
+from tests.accuracy.questions import PRACTICE
+from tests.backend.fakes import MONTHS, plan
+
+ANSWERED = [case for case in PRACTICE if case[1]]
+
+
+@pytest.mark.parametrize("case", ANSWERED, ids=[case[0] for case in ANSWERED])
+def test_what_an_answerable_question_names(case):
+    question, measure, region, focus, baseline = case
+    asked = read_question(question, MONTHS)
+    column, _, per = measure.partition("/")
+    assert (asked.refusal, asked.region) == (None, region)
+    assert (focus, baseline) in asked.pairs
+    asked.check_scope(plan(region=region, focus_period=focus, baseline_period=baseline))
+    asked.check_measure(Metric(column, per or None))
+
+
+@pytest.mark.parametrize(
+    ("question", "pairs"),
+    [
+        ("Revenue in Jan and Feb 2026", {("2026-02", "2026-01")}),
+        ("Mar / Feb revenue", {("2026-03", "2026-02")}),
+        ("March's revenue and Sept's", {("2026-09", "2026-03")}),
+        ("Revenue: Mar2025, Mar2026", {("2026-03", "2025-03")}),
+        ("Is March lower than March 2025?", {("2026-03", "2025-03")}),
+        ("Did revenue fall from December to February 2026?",
+         {("2026-02", "2025-12"), ("2026-12", "2026-02")}),
+        # Either month can come first when the question compares them.
+        ("Compare March 2026 with June 2026", {("2026-03", "2026-06"), ("2026-06", "2026-03")}),
+        ("How has revenue moved since March 2026?",
+         {("2026-12", "2026-03"), ("2026-03", "2026-02")}),
+        ("How did March 2026 compare with three months earlier?", {("2026-03", "2025-12")}),
+        ("In 2025, how did March do?", {("2025-03", "2025-02")}),
+        ("Revenue in March last year", {("2026-03", "2025-03"), ("2025-03", "2025-02")}),
+        ("Did spend recover in April 2026 after March?", {("2026-04", "2026-03")}),
+        ("How did January compare with December?",
+         {("2026-01", "2025-12"), ("2026-12", "2026-01"), ("2026-01", "2026-12")}),
+        ("Why may revenue have dropped?", {("2026-12", "2026-11")}),
+    ],
+)  # fmt: skip
+def test_the_months_a_question_can_mean(question, pairs):
+    asked = read_question(question, MONTHS)
+    assert asked.refusal is None
+    assert asked.pairs == pairs
+
+
+@pytest.mark.parametrize(
+    ("question", "words"),
+    [
+        ("Revenue in the last 12 months", "runs of months"),
+        ("How did orders do over the past three months?", "runs of months"),
+        ("Revenue month by month", "runs of months"),
+        ("Revenue in H1 2026", "runs of months"),
+        ("Revenue last week", "weeks"),
+        ("Revenue on 14 March 2026", "days"),
+        ("Revenue on March 14th", "days"),
+        ("Revenue on 2026-03-14", "days"),
+        ("Total revenue from January to December 2026", "does not add up"),
+        ("How did revenue from January to December 2026 do?", "does not add up"),
+        ("Revenue March-May 2026", "does not add up"),
+        ("Revenue in March, April and May 2026", "does not add up"),
+        ("Compare revenue in North and West in March 2026", "one region"),
+        ("Revenue everywhere except West in March 2026", "one region"),
+        ("Which region had the highest average order value in May 2026?", "does not rank"),
+        ("Which region lost the most customers in March 2026?", "does not rank"),
+        ("Revenue in March 2028", "March 2028 is outside the data"),
+        ("Revenue in January 2025", "nothing to compare January 2025 with"),
+    ],
+)
+def test_what_the_app_cannot_answer_is_said_plainly(question, words):
+    assert words in read_question(question, MONTHS).refusal
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Did costs march steadily upwards in December 2026?",
+        "Which region made revenue fall in March 2026?",
+        "How did overall orders change from May to June 2026?",
+        "How did orders recover from March to April 2026?",
+        "What was total revenue in March 2026?",
+        "How did revenue in North, South, East and West change in March 2026?",
+        "How was revenue three months before June 2026?",
+        "Did revenue drop 12% in March 2026?",
+    ],
+)
+def test_questions_that_only_look_unanswerable_are_not_refused(question):
+    assert read_question(question, MONTHS).refusal is None
+
+
+@pytest.mark.parametrize(
+    ("question", "changes"),
+    [
+        ("Why did revenue drop in March?", {"baseline_period": "2025-03"}),
+        ("Why did revenue drop in March 2025?", {}),
+        ("Why did revenue drop in May?", {}),
+        ("Revenue in Jan and Feb 2026", {}),
+        ("Revenue in West in March 2026", {}),
+        ("Revenue in West in March 2026", {"region": "East"}),
+        ("Revenue in March 2026", {"region": "West"}),
+    ],
+)
+def test_a_plan_for_another_scope_is_refused(question, changes):
+    with pytest.raises(Rejected, match="the question"):
+        read_question(question, MONTHS).check_scope(plan(**changes))
+
+
+@pytest.mark.parametrize(
+    ("question", "column", "per", "fits"),
+    [
+        ("What was revenue in March?", "revenue", None, True),
+        ("What was revenue in March?", "orders", None, False),
+        ("What was revenue in March?", "revenue", "orders", False),
+        ("What was average order value?", "revenue", "orders", True),
+        ("What was average order value?", "revenue", None, False),
+        ("Did the churn rate rise?", "churned_customers", None, False),
+        ("How bad was churn?", "churned_customers", "active_customers", True),
+        ("How bad was churn?", "churned_customers", None, True),
+        ("Did marketing change revenue?", "revenue", None, True),
+        ("Did marketing change revenue?", "refunds", None, False),
+        ("How many customers did we lose?", "churned_customers", None, True),
+        ("How did things go?", "refunds", None, True),
+        ("What did a new customer cost us?", "marketing_spend", "new_customers", True),
+    ],
+)
+def test_the_measure_must_be_one_the_question_names(question, column, per, fits):
+    asked = read_question(question, MONTHS)
+    if fits:
+        asked.check_measure(Metric(column, per))
+    else:
+        with pytest.raises(Rejected, match="another measure"):
+            asked.check_measure(Metric(column, per))
+
+
+@pytest.mark.parametrize(
+    ("word", "region"), [("Noth", "North"), ("wset", "West"), ("Souht", "South"), ("Easst", "East")]
+)
+def test_a_misspelled_region_is_asked_about(word, region):
+    # Answering for all regions together would look like an answer about one.
+    asked = read_question(f"How did revenue in {word} do in March 2026?", MONTHS)
+    assert (
+        asked.refusal
+        == f"There is no region {word}. If you mean {region}, ask again with {region}."
+    )
+
+
+@pytest.mark.parametrize("word", ["month", "worth", "least", "best", "rest", "last", "eat", "est"])
+def test_an_ordinary_word_is_not_a_region(word):
+    assert read_question(f"Revenue in March 2026, {word}", MONTHS).refusal is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Forecast revenue for next month",
+        "What will revenue be?",
+        "How much will orders grow?",
+        "Predict refunds for the West",
+        "Revenue next month",
+        "Will churn go up?",
+    ],
+)
+def test_a_forecast_is_refused_as_one(question):
+    assert "does not forecast" in read_question(question, MONTHS).refusal
+
+
+@pytest.mark.parametrize("question", ["Revenue three months ago", "Orders the month before last"])
+def test_an_unclear_month_is_asked_about(question):
+    assert "Name the month" in read_question(question, MONTHS).refusal
+
+
+def test_a_first_day_is_a_day():
+    assert read_question("What was revenue on 2026-03-01?", MONTHS).refusal
+
+
+def test_later_than_three_months_ago_has_two_months():
+    asked = read_question("Are orders higher than three months ago?", MONTHS)
+    assert asked.pairs == {("2026-12", "2026-09")}

@@ -9,7 +9,7 @@ export function Key() {
             <span className="key-solid" aria-hidden="true" />
             Solid is measured
           </dt>
-          <dd>Calculated by code from the table. Safe to repeat.</dd>
+          <dd>Calculated by code from the table. Check the measure, months and region before you repeat it.</dd>
         </div>
         <div>
           <dt>

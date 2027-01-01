@@ -36,14 +36,16 @@ async function show(answer: Answer) {
 
 describe("empty", () => {
   it("shows the covered months and examples that fill the box and ask", async () => {
-    const { client, user } = setup();
+    const reply = { ...fixtures.rate, question: EXAMPLES[1]! };
+    const { client, user } = setup({ ask: vi.fn().mockResolvedValue(reply) });
     expect(await screen.findByText("Synthetic data, January 2025 to December 2026")).toBeVisible();
     for (const example of EXAMPLES) expect(screen.getByRole("button", { name: example })).toBeVisible();
     await user.click(screen.getByRole("button", { name: EXAMPLES[1] }));
     expect(box()).toHaveValue(EXAMPLES[1]);
     expect(client.ask).toHaveBeenCalledExactlyOnceWith(EXAMPLES[1], expect.any(AbortSignal));
     // The button that was pressed is gone, so focus lands on the result.
-    expect(await heading("Revenue, March 2026")).toHaveFocus();
+    expect(await heading("Churn rate, March 2026")).toHaveFocus();
+    expect(screen.queryByText(/^Answer to:/)).not.toBeInTheDocument();
   });
 
   it.each([
@@ -96,6 +98,11 @@ describe("loading", () => {
     expect(await heading("Working on your question")).toBeVisible();
     expect(screen.getByText(/so far/)).toHaveTextContent("0 seconds so far");
     expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+    // One voice: the wait is announced once, not by two live regions.
+    const spoken = screen.getAllByRole("status").filter((each) => each.textContent);
+    expect(spoken.map((each) => each.textContent)).toEqual([
+      "Working on your question. This can take a minute.",
+    ]);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(ask.mock.calls[0]![1].aborted).toBe(true);
     await act(async () => finish(fixtures.answer));
@@ -133,6 +140,14 @@ describe("answer", () => {
     expect(screen.getByText(/A model writes the query and the hypothesis/)).toBeVisible();
     expect(box()).toHaveValue(QUESTION);
     expect(box()).toHaveFocus();
+  });
+
+  it("names its question once the box holds another one", async () => {
+    const { user } = await show(fixtures.answer);
+    expect(screen.queryByText(/^Answer to:/)).not.toBeInTheDocument();
+    await user.clear(box());
+    await user.type(box(), "October orders?");
+    expect(screen.getByText(`Answer to: ${QUESTION}`)).toBeVisible();
   });
 
   it("shows the split and the other measures with words for direction", async () => {
@@ -214,6 +229,20 @@ describe("errors", () => {
     expect(box()).toHaveValue(QUESTION);
   });
 
+  it("names the failed question once the box holds another, and retries that one", async () => {
+    const ask = vi.fn<Client["ask"]>().mockRejectedValue(fail("model_down"));
+    const { user } = setup({ ask });
+    await user.type(box(), `${QUESTION}{Enter}`);
+    expect(await screen.findByText(/still in the box/)).toBeVisible();
+    await user.clear(box());
+    await user.type(box(), "October orders?");
+    expect(screen.getByText(`You asked: ${QUESTION}`)).toBeVisible();
+    expect(screen.queryByText(/still in the box/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Ask again" }));
+    expect(ask.mock.calls[1]![0]).toBe(QUESTION);
+    expect(box()).toHaveValue("October orders?");
+  });
+
   it("asks again with the text in the box", async () => {
     const ask = vi.fn<Client["ask"]>().mockRejectedValueOnce(fail("model_down"));
     ask.mockResolvedValue(fixtures.answer);
@@ -253,6 +282,8 @@ describe("follow-up", () => {
     expect(await heading("The database is down")).toHaveFocus();
     expect(bigNumber()).toBeVisible();
     expect(run()).toBeEnabled();
+    expect(screen.getByText(/It gave no answer yet/)).toBeVisible();
+    expect(screen.queryByText(/Not run yet/)).not.toBeInTheDocument();
   });
 
   it.each(["followup_gone", "bad_model_output", "session_limit"] as const)(

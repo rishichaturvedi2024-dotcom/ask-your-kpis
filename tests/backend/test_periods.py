@@ -11,6 +11,7 @@ from tests.adversarial.live_questions import QUESTIONS
 ROOT = Path(__file__).parents[2]
 
 QUARTERS = [
+    "Revenue on 2026-03-01",
     "How did revenue change in Q1 2026?",
     "How did orders change in the second quarter of 2026?",
     "Why did refunds rise in q3?",
@@ -106,7 +107,6 @@ ONE_MONTH = [
     "Revenue in 2026/3",
     "Revenue in 03/2026 against 03/2025",
     "Revenue in 3.2026",
-    "Revenue on 2026-03-01",
     "Revenue in month 3 of 2026",
     "How did revenue last month compare with last year?",
     "How did revenue compare with the same month last year?",

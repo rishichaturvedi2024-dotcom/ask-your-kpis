@@ -65,12 +65,12 @@ class RecordingDatabase:
             if f"{row.month:%Y-%m}" in ("2026-02", "2026-03")
         ]
 
-    def fetch_measures(self, focus, baseline, region):
+    def fetch_measures(self, first, last, region):
         return [
             {"period": f"{row.month:%Y-%m}", "region": row.region}
             | {name: getattr(row, name) for name in MEASURES}
             for row in generate_rows()
-            if f"{row.month:%Y-%m}" in (focus, baseline) and region in (None, row.region)
+            if first <= f"{row.month:%Y-%m}" <= last and region in (None, row.region)
         ]
 
     def months_covered(self):
@@ -124,11 +124,10 @@ def test_hostile_sql_never_reaches_the_database(sql):
     ids=["other column", "doubled", "padded", "hidden filter"],
 )
 def test_a_wrong_number_never_wears_the_revenue_label(sql, database):
-    client, _ = start(LyingModel([PLAN | {"sql": sql}]), database)
-    body = ask(client).json()
-    facts = body.get("facts")
-    shown_right = facts and facts["focus"]["value"] == pytest.approx(863884.29)
-    assert facts is None or facts["metric"] != "Revenue" or shown_right
+    client, database = start(LyingModel([PLAN | {"sql": sql}]), database)
+    response = ask(client)
+    assert (response.status_code, response.json()["code"]) == (502, "bad_model_output")
+    assert database.ran == []
 
 
 @pytest.mark.parametrize(
@@ -151,11 +150,12 @@ def test_an_invented_figure_is_never_shown(text):
 
 
 def test_a_followup_waits_for_a_click_and_runs_exactly_what_was_shown():
-    other = PLAN | {"metric": "Revenue", "sql": SQL.replace("2026-02-01", "2025-12-01")}
-    draft = DRAFT | {"followup_question": "How did revenue move in March 2026?"}
+    other = PLAN | {"metric": "Orders", "unit": "count", "sql": SQL.replace("revenue", "orders")}
+    draft = DRAFT | {"followup_question": "How did orders move in March 2026?"}
     client, database = start(LyingModel([PLAN, other], [draft]))
     followup = ask(client).json()["followup"]
     assert len(database.ran) == 1
+    database.column = "orders"
 
     url = f"/api/followups/{followup['id']}/run"
     # A browser that sends its own SQL is refused, and the follow-up is not used up.

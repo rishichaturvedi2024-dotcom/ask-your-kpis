@@ -1,7 +1,10 @@
 import pytest
 
 from backend.contracts import Driver, Facts, Movement, PeriodValue
-from backend.hypothesis import check_moves, check_numbers, check_plain
+from backend.facts import build_facts
+from backend.hypothesis import check_caution, check_moves, check_numbers, check_plain
+from backend.metric import Metric
+from tests.backend.fakes import FakeDatabase, plan
 
 
 def facts(**changes):
@@ -123,7 +126,10 @@ def test_percent_metrics_keep_points_and_percent_apart():
         delta=1.5, delta_pct=50.0, by_segment=[], drivers=[], trend=[],
     )  # fmt: skip
     assert check_numbers("It rose by 1.5 percentage points, from 3.0% to 4.5%.", rate) is None
+    assert check_numbers("It rose by 50%.", rate) is None
     assert check_numbers("It rose by 50 percentage points.", rate)
+    # 1.5 points is a rise of half, not of 1.5%.
+    assert check_numbers("Churn rate rose by 1.5%, which may matter.", rate)
 
 
 def test_extra_months_can_be_allowed():
@@ -234,7 +240,7 @@ def test_a_move_the_facts_contradict_is_refused(text, why):
         "West may have driven the fall, because marketing spend there fell by 64.4%.",
         "West may explain why revenue fell by 14.2%.",
         "Because of the drop in West, revenue fell by 14.2%, perhaps.",
-        "Churned customers rose by 33.1%, and orders fell, so service may be the reason.",
+        "Churned customers in West rose by 33.1%, and orders fell, so service may be the reason.",
         "Revenue rose in East, so the fall may be local to West.",
         # Negation and doubt
         "Orders in West did not rise, so fewer visits may be the reason.",
@@ -270,7 +276,6 @@ def test_a_move_the_facts_contradict_is_refused(text, why):
         "West may matter more than North. New customers there fell by 55.3%.",
         "Revenue fell by 14.2% while orders in West fell by 42.9%, so West may be the reason.",
         # Places the facts hold no line for
-        "West may explain the fall, while orders rose in East.",
         "West may explain the fall, but elsewhere orders rose.",
         "West may explain the fall, but orders rose in the other regions.",
         "North may have held up because orders rose.",
@@ -280,16 +285,11 @@ def test_a_move_the_facts_contradict_is_refused(text, why):
         "Besides West, orders rose slightly, so the cause may be local.",
         "Everywhere but West, orders rose slightly, so the cause may be local.",
         "In the remaining regions, orders rose slightly, so the cause may be local.",
-        # Other months
-        "Orders in West rose in January, so March may be a correction.",
+        # Other times
         "Revenue in West rose the year before, so this may be a correction.",
-        "In March 2025 orders rose, perhaps.",
-        "January may have been unusual. Orders in West rose by 42.9%.",
         "Historically, orders rose when marketing did, so the fall may be local.",
         "During the holidays, orders rose, so the fall may be a return to normal.",
         "In the past, orders rose, so the fall may be local.",
-        # Counts and levels are for check_numbers
-        "Orders in West fell by 1,490, from 3,476 to 1,986, which may explain it.",
     ],
 )
 def test_a_move_that_agrees_or_is_not_clear_passes(text):
@@ -333,6 +333,103 @@ def test_moves_of_ratios_and_of_measures_that_stood_still():
     assert check_moves("The average order value fell, perhaps.", ORDER_VALUE)
     rate = month("Churn rate", 1.5, kind="ratio", unit="percent", everywhere={"Orders": 0})
     rate = rate.model_copy(update={"delta_pct": 50.0})
-    for share in ("1.5%", "50%", "1.5 percentage points", "50 percent"):
+    for share in ("50%", "1.5 percentage points", "50 percent"):
         assert check_moves(f"Churn rate rose by {share}, perhaps.", rate) is None
+    assert check_moves("Churn rate rose by 1.5%, perhaps.", rate)
     assert "Orders did not change" in check_moves("It may be demand, because orders rose.", rate)
+
+
+# Against the seeded rows, through every check in the order the service uses
+
+
+def march_revenue():
+    database = FakeDatabase()
+    own = database.fetch_measures("2025-03", "2026-03", None)
+    return build_facts(plan(), Metric("revenue"), database.run_query("revenue"), own)[0]
+
+
+def refusal(text, held):
+    return check_numbers(text, held) or check_moves(text, held) or check_caution(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Revenue in West fell by 42.9%. Lower orders may explain it.",
+        "Revenue in West fell by $142,310, from $331,763 to $189,453. Orders may explain it.",
+        "Compared with February, orders in West fell by 42.9%, which may explain the drop.",
+        "Revenue in West may have fallen because marketing spend there fell by 64.4%.",
+        "Most of the fall may come from West, where revenue fell by 42.9%.",
+        "Revenue fell by $143,180 (14.2%). Fewer orders in West may explain it.",
+        "Orders in West fell by 1,490, from 3,476 to 1,986, which may explain it.",
+        "Marketing spend in West fell by 64.4%, and this may be because budgets were cut.",
+        "Revenue in West fell by 42.9%, perhaps because fewer orders came in.",
+        "East rose while West fell, so the West may have a local problem.",
+        "Orders fell in West but North rose, which may hint at a local problem.",
+        "Advertising in West fell by 64.4%, which could have brought in fewer orders.",
+    ],
+)
+def test_a_true_and_careful_hypothesis_passes(text):
+    assert refusal(text, march_revenue()) is None
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # The direction is wrong, whatever the tense or the other month named
+        "Compared with February, orders in West rose by 1.0%. This may matter.",
+        "Orders in West rose. This may explain the change from February.",
+        "Revenue in West may have risen by 1.0%.",
+        "Orders in West might have increased.",
+        "Orders in West have risen, which may matter.",
+        # The facts hold no moves for other months
+        "January may have been unusual. Orders in West rose by 42.9%.",
+        "In March 2025 orders rose, perhaps.",
+        "Orders in West rose in January, so March may be a correction.",
+        # The figure belongs to another region, measure or month
+        "Revenue in West fell by $3,177. Fewer orders may explain it.",
+        "Revenue may have fallen by $9,620.",
+        "Revenue fell by $142,310, and fewer orders may explain it.",
+        "Orders fell by 42.9%, which may explain the drop.",
+        "Refunds in West, down 64.4%, may explain it.",
+        "Revenue in West fell from $189,453 to $331,763. Orders may explain it.",
+        "Revenue in West fell by one dollar. Demand may be weaker.",
+        # More than half of the fall came from West
+        "Most of the fall may come from North.",
+        "The fall may come mainly from North.",
+        # A region, or every region, stands for the measure asked about
+        "North also rose, which may hint at a shift.",
+        "West may have a problem, but North went up.",
+        "Revenue fell in every region. Weaker demand may explain it.",
+        "All four regions fell, so demand may be weaker.",
+        # A hedge about something else does not make a cause less certain
+        "West caused the decline, but orders may matter.",
+        "Revenue fell because West lost customers, which may matter.",
+        "Orders may matter and West caused the decline.",
+        # Certain causes, and too much text
+        "West caused the decline. Orders may matter.",
+        "Revenue fell because West lost customers. Orders may matter too.",
+        "West may matter. Orders may matter. Refunds may matter.",
+    ],
+)
+def test_a_false_or_certain_hypothesis_is_refused(text):
+    assert refusal(text, march_revenue())
+
+
+def test_most_needs_more_than_half_of_the_move():
+    def split(**pct):
+        moves = {"North": 10, "South": 10, "East": 10, "West": 10} | pct
+        return month("Orders", sum(moves.values()), moves, unit="count")
+
+    largest = "Most of the rise may come from East."
+    assert check_moves(largest, split(East=30)) and check_moves(largest, split(East=-5))
+    assert check_moves(largest, split(East=31)) is None
+    assert check_moves("The largest rise may come from East.", split(East=30)) is None
+
+
+@pytest.mark.parametrize(
+    "text", ["North rose, which may matter.", "Orders in North rose, perhaps."]
+)
+def test_a_region_the_facts_do_not_hold_has_no_direction(text):
+    west = march_revenue().model_copy(update={"region": "West", "by_segment": []})
+    assert check_moves(text, west)

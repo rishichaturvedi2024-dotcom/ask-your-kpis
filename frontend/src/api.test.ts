@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { client, ProblemError } from "./api";
-import { answer, PROBLEMS } from "./dev/fixtures";
+import * as fixtures from "./dev/fixtures";
+
+const { answer, health, notCovered, PROBLEMS } = fixtures;
 
 const signal = new AbortController().signal;
 const reply = (status: number, body: string) =>
@@ -42,5 +44,40 @@ describe("client", () => {
   ])("treats %s as the app not responding", async (_, arrange) => {
     arrange();
     expect(await problemOf(client.health(signal))).toMatchObject({ code: "unreachable" });
+  });
+
+  it("accepts every kind of answer the page is designed for", async () => {
+    const answers = Object.values(fixtures).filter(
+      (each) => typeof each === "object" && "usage" in each,
+    );
+    expect(answers.length).toBeGreaterThan(5);
+    for (const each of answers) {
+      reply(200, JSON.stringify(each));
+      expect(await client.ask("Why?", signal)).toEqual(each);
+    }
+    reply(200, JSON.stringify(health));
+    expect(await client.health(signal)).toEqual(health);
+  });
+
+  const facts = answer.facts!;
+  it.each([
+    ["an empty object", {}],
+    ["empty facts", { ...answer, facts: {} }],
+    ["an answer without facts", { ...answer, facts: null }],
+    ["a refusal with facts", { ...notCovered, facts }],
+    ["no focus value", { ...answer, facts: { ...facts, focus: { period: "2026-03" } } }],
+    ["a figure that is text", { ...answer, facts: { ...facts, delta: "-1" } }],
+    ["an unknown unit", { ...answer, facts: { ...facts, unit: "euro" } }],
+    ["a month that is no month", { ...answer, facts: { ...facts, trend: [{ period: "2026-13", value: 1 }] } }],
+    ["a broken region", { ...answer, facts: { ...facts, by_segment: [{ segment: "West" }] } }],
+    ["a follow-up without SQL", { ...answer, followup: { id: "a", question: "Why?" } }],
+  ])("calls a reply with %s unreadable", async (_, body) => {
+    reply(200, JSON.stringify(body));
+    expect(await problemOf(client.ask("Why?", signal))).toMatchObject({ code: "unknown" });
+  });
+
+  it("calls a broken health reply unreadable", async () => {
+    reply(200, JSON.stringify({ ...health, months_covered: { from: "2025-01" } }));
+    expect(await problemOf(client.health(signal))).toMatchObject({ code: "unknown" });
   });
 });

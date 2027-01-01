@@ -20,15 +20,17 @@ interface Props {
   shown: Extract<Shown, { kind: "answer" }>;
   facts: Facts;
   modelName: string | undefined;
+  /** What the question box holds now. */
+  draft: string;
   onRunFollowup: (followup: Followup) => void;
 }
 
-export function AnswerView({ shown, facts, modelName, onRunFollowup }: Props) {
+export function AnswerView({ shown, facts, modelName, draft, onRunFollowup }: Props) {
   const { answer } = shown;
   return (
     <div className="grid answer">
       <section className="main-col">
-        {shown.nameQuestion && <p className="asked">Answer to: {answer.question}</p>}
+        {(shown.nameQuestion || draft.trim() !== answer.question) && <p className="asked">Answer to: {answer.question}</p>}
         <Headline facts={facts} />
         <TrendChart facts={facts} />
       </section>
@@ -275,7 +277,7 @@ function FollowupOffer({
         sql={followup.sql}
         note={
           shown.followupState === "ready"
-            ? "Written by a model and checked by code. Not run yet."
+            ? `Written by a model and checked by code. ${problem ? "It gave no answer yet." : "Not run yet."}`
             : "Written by a model and checked by code."
         }
         open

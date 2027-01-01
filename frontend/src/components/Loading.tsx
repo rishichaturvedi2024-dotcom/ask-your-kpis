@@ -37,7 +37,7 @@ export function Loading({ pending, onCancel }: { pending: Pending; onCancel: () 
           <span style={{ left: at(USUAL.from) }}>{USUAL.from} s</span>
           <span style={{ left: at(USUAL.to) }}>{USUAL.to} s</span>
         </div>
-        <p className="prose" role="status">
+        <p className="prose">
           {slow
             ? "This is taking longer than usual. You can keep waiting, or cancel and ask again."
             : `A local model usually needs ${USUAL.from} to ${USUAL.to} seconds. It writes a query, code checks and runs it, then the model writes a hypothesis.`}

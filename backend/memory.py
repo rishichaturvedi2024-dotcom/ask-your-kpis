@@ -6,6 +6,7 @@ import time
 from collections import OrderedDict
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from backend.contracts import SqlPlan
 from backend.errors import AppError
@@ -37,6 +38,7 @@ class Pending:
     plan: SqlPlan
     sql: str
     expires_at: float
+    rows: list[dict[str, Any]] | None = None  # what the query returned, once it has run
 
 
 class PendingFollowups:
@@ -60,7 +62,7 @@ class PendingFollowups:
         return followup_id
 
     def put_back(self, followup_id: str, item: Pending) -> None:
-        """Keep an item that could not run, with its first expiry."""
+        """Keep an item that could not finish, with its first expiry."""
         with self._lock:
             now = self._clock()
             for key in [key for key, held in self._items.items() if held.expires_at <= now]:

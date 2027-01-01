@@ -1,3 +1,4 @@
+import { isAnswer, isHealth } from "./shape";
 import { SERVER_CODES, type Answer, type Health, type Problem, type ProblemCode } from "./types";
 
 export interface Client {
@@ -17,7 +18,14 @@ export class ProblemError extends Error {
 const unreachable = () =>
   new ProblemError("unreachable", "No usable reply came from the app's server. Start it, then ask again.");
 
-async function request<T>(path: string, init: RequestInit): Promise<T> {
+const unreadable = () =>
+  new ProblemError("unknown", "The server sent a reply this page cannot read. Try again.");
+
+async function request<T>(
+  path: string,
+  init: RequestInit,
+  fits: (value: unknown) => value is T,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, init);
@@ -33,7 +41,8 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   }
   // Not JSON: something other than the app replied, such as a proxy.
   if (!fields) throw unreachable();
-  return fields as T;
+  if (!fits(body)) throw unreadable();
+  return body;
 }
 
 function newId(): string {
@@ -63,11 +72,12 @@ const post = (body: object, signal: AbortSignal): RequestInit => ({
 
 export const client: Client = {
   ask: (question, signal) =>
-    request<Answer>("/api/ask", post({ question, session_id: sessionId() }, signal)),
+    request("/api/ask", post({ question, session_id: sessionId() }, signal), isAnswer),
   runFollowup: (id, signal) =>
-    request<Answer>(
+    request(
       `/api/followups/${encodeURIComponent(id)}/run`,
       post({ session_id: sessionId() }, signal),
+      isAnswer,
     ),
-  health: (signal) => request<Health>("/api/health", { signal }),
+  health: (signal) => request("/api/health", { signal }, isHealth),
 };

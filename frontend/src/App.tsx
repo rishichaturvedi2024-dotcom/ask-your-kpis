@@ -81,13 +81,15 @@ export function App({ client }: { client: Client }) {
         ) : shown.kind === "problem" ? (
           <ProblemView
             problem={shown.problem}
-            onRetry={() => submit(question)}
+            failed={question.trim() === shown.question ? null : shown.question}
+            onRetry={() => submit(shown.question)}
             onEdit={() => box.current?.focus()}
           />
         ) : shown.answer.facts ? (
           <AnswerView
             shown={shown}
             facts={shown.answer.facts}
+            draft={question}
             modelName={health === "failed" ? undefined : health?.model_name}
             onRunFollowup={(followup) => {
               setCancelled(false);

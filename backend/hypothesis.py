@@ -11,7 +11,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
-from backend.contracts import ALL, REGIONS, Facts, Movement, Unit
+from backend.contracts import ALL, MEASURES, REGIONS, Facts, Movement, PeriodValue, Unit
+from backend.metric import mentions
 
 MONTHS = (
     "January", "February", "March", "April", "May", "June",
@@ -60,6 +61,7 @@ _WORDS = re.compile(
     r"|\b(?:a|one|by|nearly|almost|about|roughly|over) (?:third|quarter|fifth|tenth)\b"
     r"|\b(?:thirds|quarters|fifths|tenths)\b"
     r"|\bpercent\b|\bper cent\b|%"
+    r"|\bone (?:dollar|point|percentage point|order|refund|(?:\w+ )?customer)\b"
     rf"|\btwo\b(?! months\b)|\b(?:{'|'.join(w for w in _CARDINALS if w != 'two')})\b",
     re.IGNORECASE,
 )
@@ -84,8 +86,17 @@ _CLAUSE = re.compile(r"[.;:,](?!\d)|\b(?:and|while|but|as|with|when|after|becaus
 # For check_moves, which reads only plain statements such as "orders in West fell by 42.9%".
 _REGION = rf"(?:{'|'.join(REGIONS)})"
 _PLACE = rf"(?: there| in (?:the )?{_REGION}(?: region)?)?"
-_ROSE = "rose|grew|increased|climbed|jumped|(?:was|were) up"
-_FELL = "fell|dropped|declined|decreased|shrank|slid|dipped|slumped|(?:was|were) down"
+_BE = "(?:was|were|is|are|went)"
+_HAVE = "(?:(?:may|might|could|must) (?:well |also )?have|has|have)(?: also)?"
+_ROSE = (
+    f"rose|grew|increased|climbed|jumped|{_BE} (?:up|higher)"
+    f"|{_HAVE} (?:risen|grown|increased|climbed|jumped|(?:gone|been) (?:up|higher))"
+)
+_FELL = (
+    f"fell|dropped|declined|decreased|shrank|slid|dipped|slumped|{_BE} (?:down|lower)"
+    f"|{_HAVE} (?:fallen|dropped|declined|decreased|shrunk|slid|dipped|slumped"
+    "|(?:gone|been) (?:down|lower))"
+)
 _TOPIC = r"\b(?:customers?|orders|revenue|sales|spend(?:ing)?|marketing|refunds|churn|value|rate)\b"
 # "orders and refunds fell by": the figure may belong to either.
 _JOINED = re.compile(
@@ -102,6 +113,14 @@ _UNCLEAR = re.compile(
     r"|historically|years?|quarters?|months|weeks?|during|holidays?|earlier|previous(?:ly)?|prior"
     r"|past|last|first|since|until|before|after|later|next|then|recent(?:ly)?|ago)\b"
     rf"|\b{_REGION}(?: region)?(?:,|,? (?:and|or|&)) (?:in )?(?:the )?{_REGION}\b",
+    re.IGNORECASE,
+)
+
+
+_SENTENCE = re.compile(r"(?<=[.!?])\s+")
+_MOST = re.compile(
+    r"\b(?:most|the majority|the bulk) of (?:the|this|that|its)\b"
+    r"|\b(?:mostly|mainly|largely|primarily|chiefly)\b",
     re.IGNORECASE,
 )
 
@@ -135,18 +154,35 @@ _CAUTION = re.compile(
 )
 
 
+_CAUSE = re.compile(
+    r"\b(?:caus(?:ed|es)|because|due to|led to|leads to|drove|driven by|resulted in|thanks to"
+    r"|inevitable)\b",
+    re.IGNORECASE,
+)
+
+
+# A hedge counts only for its own part of the sentence.
+_CLAUSE = re.compile(r";|, (?:which|while|so)\b|,? \b(?:and|but)\b", re.IGNORECASE)
+
+
 def check_caution(text: str) -> str | None:
     """Return why the text is refused when it states facts or a cause instead of a guess."""
+    sentences = _SENTENCE.split(text.strip())
+    if len(sentences) > 2:
+        return "it must be at most two sentences"
+    parts = [part for one in sentences for part in _CLAUSE.split(one)]
+    if any(_CAUSE.search(part) and not _CAUTION.search(part) for part in parts):
+        return 'it states a cause as certain; put "may", "might" or "could" right before it'
     if _CAUTION.search(text):
         return None
     return 'it must suggest a possible reason, not repeat the facts; use "may", "might" or "could"'
 
 
 def check_moves(text: str, facts: Facts) -> str | None:
-    """Return why the text is refused when it plainly says a measure moved as it did not.
+    """Return why the text is refused when it says a measure moved as it did not.
 
-    Only clear statements are judged. Anything else passes: losing a good hypothesis is worse
-    than missing a rare bad one.
+    Each figure must belong to a measure and a region that its sentence names. Directions are
+    judged only in clear statements, such as "orders in West fell".
     """
     lines = [(facts.metric, facts.region, facts.unit, facts)]
     lines += [(facts.metric, item.segment, facts.unit, item) for item in facts.by_segment]
@@ -156,10 +192,11 @@ def check_moves(text: str, facts: Facts) -> str | None:
     ]
     statement = _statement({name for name, *_ in lines})
     text = " ".join(_normalise(text).split())
-    if _other_month(text, facts.focus.period):
-        return None
+    compared = (facts.focus.period, facts.baseline.period)
+    if _other_month(text, compared):
+        return "it names a month that is not compared; the facts hold moves for two months only"
     everywhere, seen = _regions(text), set()
-    for sentence in re.split(r"(?<=[.!?]) ", text):
+    for sentence in _SENTENCE.split(text):
         plain = "" if _UNCLEAR.search(sentence) else sentence
         for match in statement.finditer(plain):
             before = plain[: match.start("name")]
@@ -180,13 +217,102 @@ def check_moves(text: str, facts: Facts) -> str | None:
             held = [line for line in own if line[1] == region] if region else own
             if not region and everywhere - {line[1] for line in own}:
                 continue  # it may be about a region whose line the facts do not hold
-            if held and not any(_agrees(match, unit, item) for *_, unit, item in held):
+            if held and not any(_agrees(match, item) for *_, item in held):
                 return f'"{_quote(match)}" is wrong: the facts show that {_moved(*held[0])}'
-            if not held and match["share"]:
+            if not held:
                 name = f"{own[0][0]} in {region}"
                 return f'"{_quote(match)}" is wrong: the facts hold no figure for {name}'
+        problem = (
+            _figures_of_others(sentence, seen, lines, compared)
+            or _most(sentence, facts)
+            or _bare_regions(sentence, facts)
+        )
+        if problem:
+            return problem
         seen |= _regions(sentence)
     return None
+
+
+def _figures_of_others(
+    sentence: str, seen: set[str], lines: list[tuple], compared: tuple[str, str]
+) -> str | None:
+    """Why a figure is refused that belongs to a region or measure the sentence does not name."""
+    regions = _regions(sentence) or seen
+    columns = frozenset().union(*mentions(sentence))
+    labels = {MEASURES[column][0] for column in columns}
+    held = [line for line in lines if line[1] in regions or line is lines[0]]
+    held += [line for line in lines[1:] if line[1] == lines[0][1] and line not in held]
+    if labels:
+        # The metric itself stays when it is a ratio, which no single column names.
+        known = {label for label, _ in MEASURES.values()}
+        held = [line for line in held if line[0] in labels or line[0] not in known]
+    text = _mask_dates(sentence, set(compared))
+    figures = [figure for *_, unit, item in held for figure in _entry(unit, item)]
+    numbers = list(_NUMBER.finditer(text))
+    for match in numbers:
+        if _check_figure(match, text, figures):
+            about = " or ".join(sorted(labels)) or "anything"
+            where = " or ".join(sorted(regions)) or lines[0][1] or "all regions"
+            return f"{match.group().strip()} is not a figure for {about} in {where}"
+    for start, end in zip(numbers, numbers[1:], strict=False):
+        between = text[start.end() : end.start()]
+        if re.search(r"\bfrom $", text[: start.start()]) and re.fullmatch(r"\s*to ", between):
+            ends = [
+                ([Figure(_side(item.baseline), unit, False)],
+                 [Figure(_side(item.focus), unit, False)])
+                for *_, unit, item in held
+            ]  # fmt: skip
+            if not any(
+                _check_figure(start, text, then) is None and _check_figure(end, text, now) is None
+                for then, now in ends
+            ):
+                return f'"from {start.group().strip()} to {end.group().strip()}" is not a move held'
+    return None
+
+
+def _most(sentence: str, facts: Facts) -> str | None:
+    """Why "most of the fall" is refused for a region that did not make up more than half of it."""
+    regions = _regions(sentence)
+    if len(regions) != 1 or not _MOST.search(sentence):
+        return None
+    labels = {MEASURES[column][0] for column in frozenset().union(*mentions(sentence))}
+    if labels and facts.kind == "sum" and facts.metric not in labels:
+        return None  # most of another measure's move
+    (region,) = regions
+    for item in facts.by_segment:
+        if item.segment == region and not has_most(item, facts):
+            return f'{region} does not account for most of the move; say "the largest move" at most'
+    return None
+
+
+_ALL_REGIONS = "(?:every region|all (?:four )?regions)"
+_BARE_REGION = re.compile(
+    rf"(?<!\bin )(?<!\bin the )\b(?:(?P<region>North|South|East|West)(?: region)?|{_ALL_REGIONS})"
+    rf" (?:(?:also|even) )?(?:(?P<rose>{_ROSE})|(?P<fell>{_FELL}))\b"
+    rf"|\b(?:(?P<all_rose>{_ROSE})|(?P<all_fell>{_FELL})) (?:in|across) {_ALL_REGIONS}\b",
+    re.IGNORECASE,
+)
+
+
+def _bare_regions(sentence: str, facts: Facts) -> str | None:
+    """Why "North rose" is refused when the measure asked about fell there."""
+    labels = {MEASURES[column][0] for column in frozenset().union(*mentions(sentence))}
+    if labels - {facts.metric}:
+        return None  # it may be about the other measure
+    for match in _BARE_REGION.finditer(sentence):
+        region = (match["region"] or "").capitalize()
+        if facts.region and region != facts.region:
+            return f'"{_quote(match)}" is not in the facts, which hold only {facts.region}'
+        rose = match["rose"] or match["all_rose"]
+        for item in facts.by_segment:
+            if region in ("", item.segment) and not (item.delta > 0 if rose else item.delta < 0):
+                return f'"{_quote(match)}" is wrong: see {facts.metric} in {item.segment}'
+    return None
+
+
+def has_most(item: Movement, facts: Facts) -> bool:
+    """True when one region made up more than half of the total move."""
+    return item.delta * facts.delta > 0 and abs(item.delta) > abs(facts.delta) / 2
 
 
 def check_plain(text: str) -> bool:
@@ -219,24 +345,25 @@ def _mask_dates(text: str, periods: set[str]) -> str:
     return _YEAR.sub(lambda match: blank(match, match[1] in years), text)
 
 
-def _figures(facts: Facts) -> list[Figure]:
-    def entry(unit: Unit, item: object) -> list[Figure]:
-        level: Measure = "percent" if unit == "percent" else unit
-        change: Measure = "points" if unit == "percent" else unit
-        found = [Figure(item.delta, change, True)]
-        if item.delta_pct is not None:
-            found.append(Figure(item.delta_pct, "percent", True))
-        for side in (item.focus, item.baseline):
-            found.append(Figure(getattr(side, "value", side), level, False))
-        return found
+def _entry(unit: Unit, item: Movement | Facts) -> list[Figure]:
+    """The figures of one line of the facts."""
+    found = [Figure(item.delta, "points" if unit == "percent" else unit, True)]
+    if item.delta_pct is not None:
+        found.append(Figure(item.delta_pct, "percent", True))
+    return found + [Figure(_side(side), unit, False) for side in (item.focus, item.baseline)]
 
-    figures = entry(facts.unit, facts)
+
+def _side(side: float | PeriodValue) -> float:
+    return side.value if isinstance(side, PeriodValue) else side
+
+
+def _figures(facts: Facts) -> list[Figure]:
+    figures = _entry(facts.unit, facts)
     for item in facts.by_segment:
-        figures += entry(facts.unit, item)
+        figures += _entry(facts.unit, item)
     for driver in facts.drivers:
-        figures += entry(driver.unit, driver)
-    level: Measure = "percent" if facts.unit == "percent" else facts.unit
-    return figures + [Figure(point.value, level, False) for point in facts.trend]
+        figures += _entry(driver.unit, driver)
+    return figures + [Figure(point.value, facts.unit, False) for point in facts.trend]
 
 
 def _check_figure(match: re.Match[str], text: str, figures: list[Figure]) -> str | None:
@@ -259,7 +386,7 @@ def _check_figure(match: re.Match[str], text: str, figures: list[Figure]) -> str
     if match["points"]:
         allowed = {"points"}
     elif match["percent"]:
-        allowed = {"percent", "points"}
+        allowed = {"percent"}
     elif match["money"]:
         allowed = {"currency"}
     elif re.match(r"\s+(?:\w+\s+)?(?:orders|customers)\b", after, re.I):
@@ -332,27 +459,24 @@ def _regions(text: str) -> set[str]:
     return {name.capitalize() for name in re.findall(rf"\b{_REGION}\b", text, re.IGNORECASE)}
 
 
-def _other_month(text: str, period: str) -> bool:
-    """True when the text names a month or year other than `period`."""
-    month = MONTHS[int(period[5:]) - 1][:3]
+def _other_month(text: str, periods: tuple[str, ...]) -> bool:
+    """True when the text names a month or year that is not one of `periods`."""
+    months = {MONTHS[int(period[5:]) - 1][:3] for period in periods}
     return (
-        any(name[:3] != month for name in re.findall(rf"\b{MONTH_NAME}\b", text))
-        or any(year != period[:4] for year in re.findall(r"\b20\d\d\b", text))
-        or any(named != period for named in re.findall(r"\b\d{4}-\d\d\b", text))
+        any(name[:3] not in months for name in re.findall(rf"\b{MONTH_NAME}\b", text))
+        or not set(re.findall(r"\b(20\d\d)\b(?!-)", text)) <= {period[:4] for period in periods}
+        or not set(re.findall(r"\b\d{4}-\d\d\b", text)) <= set(periods)
     )
 
 
-def _agrees(match: re.Match[str], unit: Unit, item: Movement | Facts) -> bool:
+def _agrees(match: re.Match[str], item: Movement | Facts) -> bool:
     if item.delta * (1 if match["up"] else -1) <= 0:
         return False
     if not match["share"]:
         return True
     half_unit = 0.5 * 10 ** -len(match["share"].partition(".")[2])
-    changes = [item.delta_pct, item.delta if unit == "percent" else None]
-    return any(
-        change is not None and abs(abs(change) - float(match["share"])) <= half_unit + 1e-9
-        for change in changes
-    )
+    change = item.delta_pct
+    return change is not None and abs(abs(change) - float(match["share"])) <= half_unit + 1e-9
 
 
 def _quote(match: re.Match[str]) -> str:
