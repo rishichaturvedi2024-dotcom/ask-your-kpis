@@ -79,6 +79,8 @@ export function summary(facts: Facts): string {
 
 /** One clause per line, for reading. The query is the same: only spaces become line breaks. */
 export function sqlLines(sql: string): string {
+  // The server usually lays the query out itself.
+  if (sql.includes("\n")) return sql;
   let inBetween = false;
   return sql.replace(
     /'(?:[^']|'')*'|\bBETWEEN\b| (?=(FROM|WHERE|AND|GROUP BY|ORDER BY|LIMIT)\b)/g,

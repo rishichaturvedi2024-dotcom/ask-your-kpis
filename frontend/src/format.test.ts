@@ -27,6 +27,11 @@ describe("sqlLines", () => {
     expect(lines.join(" ")).toBe(sql);
   });
 
+  it("keeps the layout the server sends", () => {
+    const sql = "SELECT\n  region\nFROM kpi_monthly\nWHERE\n  month > '2025-01-01'\n  AND region = 'West'";
+    expect(sqlLines(sql)).toBe(sql);
+  });
+
   it("leaves quoted values and BETWEEN alone", () => {
     const sql = "SELECT 'a AND b FROM c' WHERE month BETWEEN '2025-01-01' AND '2026-01-01' AND region = 'West'";
     expect(sqlLines(sql).split("\n")).toEqual([

@@ -8,7 +8,7 @@ The model writes the query and suggests a reason. **Code calculates every number
 
 ![The answer screen: revenue fell 14.2% in March 2026, almost all of it in West, with the hypothesis in a striped frame](docs/screenshot.png)
 
-The figures are the real ones from the sample data. The hypothesis is an example.
+A real answer from the default model, on the sample data.
 
 ## Run it
 
