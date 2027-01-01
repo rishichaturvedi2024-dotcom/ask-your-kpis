@@ -96,12 +96,20 @@ export function sqlLines(sql: string): string {
   );
 }
 
+const trim = (n: number): string => String(Number(n.toFixed(4)));
+
+/** Decimals that every tick on one axis shares, so $91 is not listed beside $91.5. */
+export function tickDigits(ticks: number[], unit: Unit): number {
+  if (ticks.some((tick) => Math.abs(tick) >= 1000)) return 0;
+  const most = Math.max(...ticks.map((tick) => trim(tick).split(".")[1]?.length ?? 0));
+  return unit === "currency" && most === 1 ? 2 : most;
+}
+
 /** Short axis label. Ticks are round numbers, so four decimals never hide a digit. */
-export function formatTick(value: number, unit: Unit): string {
+export function formatTick(value: number, unit: Unit, digits = 0): string {
   const size = Math.abs(value);
   const sign = value < 0 ? "-" : "";
-  const trim = (n: number) => String(Number(n.toFixed(4)));
-  if (unit === "percent") return `${sign}${trim(size)}%`;
+  if (unit === "percent") return `${sign}${digits ? size.toFixed(digits) : trim(size)}%`;
   const [scale, suffix] = size >= 1e9 ? [1e9, "B"] : size >= 1e6 ? [1e6, "M"] : size >= 1e3 ? [1e3, "K"] : [1, ""];
-  return `${sign}${unit === "currency" ? "$" : ""}${trim(size / scale)}${suffix}`;
+  return `${sign}${unit === "currency" ? "$" : ""}${digits ? size.toFixed(digits) : trim(size / scale)}${suffix}`;
 }

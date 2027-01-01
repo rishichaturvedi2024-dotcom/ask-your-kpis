@@ -328,7 +328,7 @@ The signature chart. A thick blue line runs over thin gridlines. A front line wi
 
 ### Region rows
 
-One row per region, at least 39px high, with a rule above. Each has the name, a 16px bar, a triangle with the amount, and the percentage. Bars share one scale, and the largest move fills the track. Bars show size. Colour and triangle show direction.
+One row per region, at least 39px high, with a rule above. Each has the name, a 16px bar, a triangle with the amount, and the percentage. Bars share one scale, and the largest move fills the track. Bars show size. Colour and triangle show direction. A region that did not move has no bar, only the words "No change".
 
 ### Key
 
@@ -340,11 +340,11 @@ A 16px track from 0 to 90 seconds. Usual Blue marks the usual range and Bulletin
 
 ### Disclosure and SQL
 
-An underlined link at weight 600 with an open chevron. The underline thickens on hover. SQL sits on white in Overpass Mono, and scrolls after 24rem. Quoted values never break across lines. A Copy SQL button stands beside a note on who wrote the query and whether it ran.
+An underlined link at weight 600 with an open chevron. The underline thickens on hover. SQL sits on white in Overpass Mono, and scrolls after 24rem. Quoted values never break across lines. A Copy SQL button stands beside a note on who wrote the query and whether it ran. The button reads "Copied" for two seconds and keeps its width.
 
 ### Tables
 
-No box and no fill. Rows have a 1px rule above and 7px vertical padding. Column heads are bold. Row heads are regular.
+No box and no fill. Rows have a 1px rule above and 7px vertical padding. Column heads are bold. Row heads are regular. When the main column is 740px wide or less, the two figures go below their change, so a pair never splits.
 
 ### Notice
 

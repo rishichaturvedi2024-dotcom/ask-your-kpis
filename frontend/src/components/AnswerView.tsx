@@ -113,12 +113,14 @@ function Region({ move, unit, most }: { move: Movement; unit: Unit; most: number
     <li>
       <span>{move.segment}</span>
       <span className="bar" aria-hidden="true">
-        <span
-          className={`bar-${way}`}
-          style={{ width: most > 0 ? `${(Math.abs(move.delta) / most) * 100}%` : 0 }}
-        />
+        {way !== "flat" && (
+          <span
+            className={`bar-${way}`}
+            style={{ width: `${(Math.abs(move.delta) / most) * 100}%` }}
+          />
+        )}
       </span>
-      <b>
+      <b className={way === "flat" ? "region-flat" : undefined}>
         <Triangle way={way} />
         {way === "flat" ? (
           "No change"
@@ -129,7 +131,7 @@ function Region({ move, unit, most }: { move: Movement; unit: Unit; most: number
           </>
         )}
       </b>
-      <span className="region-pct">{way !== "flat" && pct}</span>
+      {way !== "flat" && <span className="region-pct">{pct}</span>}
     </li>
   );
 }
