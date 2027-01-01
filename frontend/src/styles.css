@@ -159,7 +159,8 @@ ul {
   flex: 1;
   min-width: 0;
   max-height: 40vh;
-  padding: 16px 20px;
+  /* Overpass sits high in its line, so text needs a little more room above than below. */
+  padding: 18px 20px 14px;
   border: 0;
   border-radius: var(--radius);
   background: var(--white);
@@ -294,7 +295,8 @@ div.side-col {
 /* Number */
 
 .number {
-  margin-top: 10px;
+  /* Large glyphs carry visible space on their left, so this lines them up with the text. */
+  margin: 10px 0 0 -0.035em;
   font-size: 6.5rem;
   /* A long figure shrinks to stay on one line. 0.62em covers the widest digit. */
   font-size: clamp(2.5rem, calc(100cqi / (var(--chars) * 0.62)), 6.5rem);
@@ -514,7 +516,13 @@ div.side-col {
   height: 16px;
   border-radius: 2px;
   background: var(--deep);
+  /* Level with the capitals beside it. */
+  transform: translateY(-2px);
   forced-color-adjust: none;
+}
+
+.regions .region-flat {
+  grid-column: 3 / -1;
 }
 
 .bar > .bar-down {
@@ -596,6 +604,14 @@ tbody th {
   color: var(--ink-soft);
 }
 
+/* When the change and its two figures no longer fit on one line, the figures go below it. */
+@container (max-width: 740px) {
+  .from-to {
+    display: block;
+    font-size: 0.875rem;
+  }
+}
+
 .months {
   max-width: 26rem;
 }
@@ -674,6 +690,8 @@ pre code {
 
 .sql-head .button {
   flex: none;
+  /* Holds its width while it says "Copied". */
+  min-width: 6.6rem;
   min-height: 44px;
   padding: 8px 14px;
   font-size: 0.9375rem;
@@ -896,7 +914,7 @@ pre code {
 
   .ask textarea {
     flex: none;
-    padding: 13px 16px;
+    padding: 14px 16px 12px;
     font-size: 1.1875rem;
   }
 
@@ -919,11 +937,6 @@ pre code {
 
   .regions {
     column-gap: 10px;
-  }
-
-  .from-to {
-    display: block;
-    font-size: 0.875rem;
   }
 
   .drivers :is(th, td):first-child {

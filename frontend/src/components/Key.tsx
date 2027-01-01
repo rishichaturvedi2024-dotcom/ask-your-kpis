@@ -16,7 +16,7 @@ export function Key() {
             <span className="key-striped" aria-hidden="true" />
             Striped is a hypothesis
           </dt>
-          <dd>A model's guess at the reason. Check it before you repeat it.</dd>
+          <dd>A model’s guess at the reason. Check it before you repeat it.</dd>
         </div>
       </dl>
     </section>

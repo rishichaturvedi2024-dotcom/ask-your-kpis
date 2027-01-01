@@ -156,6 +156,13 @@ describe("answer", () => {
     expect(await screen.findByText("Copied")).toBeVisible();
   });
 
+  it("draws no bar for a region that did not move", async () => {
+    await show(fixtures.flat);
+    const west = screen.getByText("West").closest("li")!;
+    expect(west).toHaveTextContent("WestNo change");
+    expect(west.querySelector("[class^='bar-']")).toBeNull();
+  });
+
   it("stands without a hypothesis or a follow-up", async () => {
     await show(fixtures.bare);
     expect(bigNumber()).toBeVisible();
