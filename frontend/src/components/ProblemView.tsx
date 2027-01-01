@@ -20,18 +20,24 @@ const NO_ACTION: ProblemCode[] = ["session_limit"];
 
 interface Props {
   problem: Problem;
+  /** The question that failed, when the box now holds another one. */
+  failed: string | null;
   onRetry: () => void;
   onEdit: () => void;
 }
 
-export function ProblemView({ problem, onRetry, onEdit }: Props) {
+export function ProblemView({ problem, failed, onRetry, onEdit }: Props) {
   return (
     <section className="problem">
       <h2 className="lead" tabIndex={-1} data-focus="">
         {PROBLEM_TITLE[problem.code]}
       </h2>
       <p className="prose big">{problem.message}</p>
-      <p className="prose">Your question is still in the box. No number is shown, because none was calculated.</p>
+      {failed && <p className="asked">You asked: {failed}</p>}
+      <p className="prose">
+        {!failed && "Your question is still in the box. "}No number is shown, because none was
+        calculated.
+      </p>
       {EDIT.includes(problem.code) ? (
         <button type="button" className="button" onClick={onEdit}>
           Edit the question

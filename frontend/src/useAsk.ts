@@ -13,7 +13,7 @@ export type Shown =
       followupState: "ready" | "sent" | "used";
       followupProblem: Problem | null;
     }
-  | { kind: "problem"; problem: Problem };
+  | { kind: "problem"; problem: Problem; question: string };
 
 export interface Pending {
   id: number;
@@ -27,7 +27,7 @@ const UNREADABLE: Problem = {
   message: "The server sent a reply this page cannot read. Try again.",
 };
 
-/** The server keeps a follow-up only when it never ran. Any other failure uses it up. */
+/** The server keeps a follow-up that gave no answer. Any other failure uses it up. */
 const REPEATABLE: ProblemCode[] = ["db_down", "unreachable"];
 
 /** One request at a time. Only the newest request may change what is on screen. */
@@ -68,7 +68,7 @@ export function useAsk(client: Client) {
       if (id !== latest.current) return;
 
       setPending(null);
-      if (answer?.kind === "not_covered" || (answer?.kind === "answer" && answer.facts)) {
+      if (answer) {
         setShown({
           kind: "answer",
           answer,
@@ -89,7 +89,7 @@ export function useAsk(client: Client) {
         "ask",
         question,
         (signal) => client.ask(question, signal),
-        (problem) => setShown({ kind: "problem", problem }),
+        (problem) => setShown({ kind: "problem", problem, question }),
       ),
     [client, run],
   );

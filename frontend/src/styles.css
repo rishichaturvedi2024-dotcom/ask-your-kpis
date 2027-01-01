@@ -551,6 +551,8 @@ section > h2 + p {
 }
 
 .guess > div {
+  /* Only the stripe keeps its own colors. The text follows the reader's contrast settings. */
+  forced-color-adjust: auto;
   padding: 16px 20px;
   border-radius: 4px;
   background: var(--white);
