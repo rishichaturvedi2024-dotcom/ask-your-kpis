@@ -25,7 +25,6 @@ from backend.database import Database
 from backend.errors import AppError, Rejected
 from backend.facts import build_facts
 from backend.hypothesis import (
-    MONTH_NAME,
     MONTHS,
     check_caution,
     check_moves,
@@ -35,6 +34,7 @@ from backend.hypothesis import (
 from backend.llm import BadModelOutput, LLMClient
 from backend.memory import PendingFollowups, SessionCounter
 from backend.metric import Metric
+from backend.periods import NAMES_A_MONTH, asks_for_a_longer_period
 from backend.sql_guard import check_shape, check_sql
 
 log = logging.getLogger("ask_your_kpis.service")
@@ -95,6 +95,15 @@ class Service:
                 kind="not_covered",
                 question=question,
                 message="The KPI table is empty. Load the data, then ask again.",
+                usage=Usage(),
+            )
+        if asks_for_a_longer_period(question):
+            # The prompt says so too, but the model often answers for a single month instead.
+            return Answer(
+                kind="not_covered",
+                question=question,
+                message="This app compares single months, not quarters or whole years. "
+                f"Ask about one month, such as {month_name(months[1])}. {_holds(months)}",
                 usage=Usage(),
             )
         spent = _Spent()
@@ -227,6 +236,8 @@ class Service:
             return None
         if check_numbers(question, answer.facts, _months_between(*months)):
             return None
+        if asks_for_a_longer_period(question):
+            return None
         try:
             plan = self._plan(question, months, None, spent)
             if _not_covered(plan, months):
@@ -246,8 +257,6 @@ _NAMES_A_BASELINE = re.compile(
     r"earlier|ago)\b",
     re.IGNORECASE,
 )
-# No letter may follow, or "decrease" and "marketing" would count as months. "Mar2026" is fine.
-_NAMES_A_MONTH = re.compile(rf"\b{MONTH_NAME}(?![^\W\d_])", re.IGNORECASE)
 
 
 def _check_baseline(question: str, plan: SqlPlan) -> None:
@@ -256,7 +265,7 @@ def _check_baseline(question: str, plan: SqlPlan) -> None:
     A question is sent back only once: wording we do not recognise could still ask for it, and
     the screen always names the month used. A follow-up is not offered.
     """
-    named = _NAMES_A_MONTH.findall(question)
+    named = NAMES_A_MONTH.findall(question)
     if _NAMES_A_BASELINE.search(question) or len(named) > 1:
         return
     year, month = int(plan.focus_period[:4]), int(plan.focus_period[5:])
@@ -277,10 +286,14 @@ def _shape(plan: SqlPlan, sql: str) -> Metric:
     return check_shape(sql, kind=plan.kind, unit=plan.unit, region=plan.region, metric=plan.metric)
 
 
+def _holds(months: tuple[str, str]) -> str:
+    return f"{HOLDS}, from {month_name(months[0])} to {month_name(months[1])}."
+
+
 def _not_covered(plan: SqlPlan, months: tuple[str, str]) -> str | None:
     """Why there is no answer, or None when there can be one."""
     first, last = months
-    holds = f"{HOLDS}, from {month_name(first)} to {month_name(last)}."
+    holds = _holds(months)
     if plan.status == "not_covered":
         reason = (plan.reason or "").strip()
         # The model may not put a figure on screen here either.
