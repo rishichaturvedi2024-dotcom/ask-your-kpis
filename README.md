@@ -67,6 +67,7 @@ uv run ruff check .
 python .github/hooks/scripts/selftest.py               # the four hooks
 cd frontend; npm test
 uv run python -m tests.adversarial.live_questions      # ten questions to the real model
+uv run python -m tests.accuracy.run exam               # 56 more, with a score
 ```
 
 Tests that need MySQL skip themselves when it is not running.
@@ -85,9 +86,9 @@ Tests that need MySQL skip themselves when it is not running.
 
 ## Known limits
 
-- It compares one month with one other month. It does not answer for weeks, quarters, whole years or forecasts.
-- Code rejects any number in a hypothesis that is not in the facts. It also rejects a plain statement that gives a real number to the wrong region or measure, or says something rose when it fell. It reads only simple wording, such as "orders in West fell by 42.9%". Mix-ups in other wording, in text that names no region ("Revenue rose") or another month, can still get through. A correct hypothesis may occasionally be refused; the numbers still show.
-- With the default model, the ten-question check scored 10 of 10 on 1 January 2027. A model can answer differently another time.
+- It compares one month with one other month. It does not answer for weeks, quarters, whole years, runs of months or forecasts. It does not rank regions or compare two regions.
+- Code rejects any number in a hypothesis that is not in the facts. Each number must belong to a region and a measure that its sentence names, and text about a third month is refused. Directions are read only in simple wording, such as "orders in West fell". A wrong direction in other wording can still get through. A correct hypothesis may be refused; the numbers still show.
+- With the default model, the app answered 56 of 56 exam questions on 1 January 2027, up from 41 before code checked each plan against the question. A second set of 50, written without seeing ours, scored 49. No wrong number was shown in either. The one miss has since been fixed. A model can answer differently another time.
 
 ## More
 

@@ -217,7 +217,11 @@ def check_moves(text: str, facts: Facts) -> str | None:
             if not held and match["share"]:
                 name = f"{own[0][0]} in {region}"
                 return f'"{_quote(match)}" is wrong: the facts hold no figure for {name}'
-        problem = _figures_of_others(sentence, seen, lines, compared) or _most(sentence, facts)
+        problem = (
+            _figures_of_others(sentence, seen, lines, compared)
+            or _most(sentence, facts)
+            or _bare_regions(sentence, facts)
+        )
         if problem:
             return problem
         seen |= _regions(sentence)
@@ -273,6 +277,29 @@ def _most(sentence: str, facts: Facts) -> str | None:
     for item in facts.by_segment:
         if item.segment == region and not has_most(item, facts):
             return f'{region} does not account for most of the move; say "the largest move" at most'
+    return None
+
+
+_ALL_REGIONS = "(?:every region|all (?:four )?regions)"
+_BARE_REGION = re.compile(
+    rf"(?<!\bin )(?<!\bin the )\b(?:(?P<region>North|South|East|West)(?: region)?|{_ALL_REGIONS})"
+    rf" (?:(?:also|even) )?(?:(?P<rose>{_ROSE})|(?P<fell>{_FELL}))\b"
+    rf"|\b(?:(?P<all_rose>{_ROSE})|(?P<all_fell>{_FELL})) (?:in|across) {_ALL_REGIONS}\b",
+    re.IGNORECASE,
+)
+
+
+def _bare_regions(sentence: str, facts: Facts) -> str | None:
+    """Why "North rose" is refused when the measure asked about fell there."""
+    labels = {MEASURES[column][0] for column in frozenset().union(*mentions(sentence))}
+    if labels - {facts.metric}:
+        return None  # it may be about the other measure
+    for match in _BARE_REGION.finditer(sentence):
+        region = (match["region"] or "").capitalize()
+        rose = match["rose"] or match["all_rose"]
+        for item in facts.by_segment:
+            if region in ("", item.segment) and not (item.delta > 0 if rose else item.delta < 0):
+                return f'"{_quote(match)}" is wrong: see {facts.metric} in {item.segment}'
     return None
 
 

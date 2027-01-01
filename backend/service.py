@@ -224,7 +224,11 @@ class Service:
         user = f"{_as_data(answer.question)}\n\nFACTS\n{describe(facts)}"
         reason = None
         for attempt in range(1, ATTEMPTS + 1):
-            retry = f"\n\nYour last text was refused: {reason}." if reason else ""
+            retry = (
+                f"\n\nYour last text was refused: {reason}. Write one or two short sentences."
+                if reason
+                else ""
+            )
             try:
                 draft = self._call(self._explainer, user + retry, HypothesisDraft, spent)
                 reason = (

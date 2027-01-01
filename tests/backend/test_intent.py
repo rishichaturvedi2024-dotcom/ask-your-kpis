@@ -138,3 +138,20 @@ def test_the_measure_must_be_one_the_question_names(question, column, per, fits)
     else:
         with pytest.raises(Rejected, match="another measure"):
             asked.check_measure(Metric(column, per))
+
+
+@pytest.mark.parametrize(
+    ("word", "region"), [("Noth", "North"), ("wset", "West"), ("Souht", "South"), ("Easst", "East")]
+)
+def test_a_misspelled_region_is_asked_about(word, region):
+    # Answering for all regions together would look like an answer about one.
+    asked = read_question(f"How did revenue in {word} do in March 2026?", MONTHS)
+    assert (
+        asked.refusal
+        == f"There is no region {word}. If you mean {region}, ask again with {region}."
+    )
+
+
+@pytest.mark.parametrize("word", ["month", "worth", "least", "best", "rest", "last", "eat", "est"])
+def test_an_ordinary_word_is_not_a_region(word):
+    assert read_question(f"Revenue in March 2026, {word}", MONTHS).refusal is None

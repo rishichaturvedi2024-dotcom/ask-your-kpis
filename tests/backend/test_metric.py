@@ -136,6 +136,8 @@ def test_every_known_ratio_accepts_its_own_name():
     ("question", "label"),
     [
         ("Were orders in August 2026 higher than last year?", "Orders"),
+        ("are we losing more customers in the south in september?", "Churned customers"),
+        ("Did we lose so many customers in March?", "Churned customers"),
         ("Why did ad spend collapse in March?", "Marketing spend"),
         ("How did average order value move in May 2026?", "Average order value"),
         ("Did the churn rate rise in June 2026?", "Churn rate"),

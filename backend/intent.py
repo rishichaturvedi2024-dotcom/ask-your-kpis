@@ -56,6 +56,19 @@ _CHANGE = re.compile(
 )
 
 _REGION = re.compile(rf"\b({'|'.join(REGIONS)})(?:ern)?\b", re.IGNORECASE)
+# Slips of one letter that are not words: two swapped, one left out or one doubled.
+_SLIPS = {
+    slip: name
+    for name in REGIONS
+    for index in range(len(name))
+    for slip in (
+        (name[:index] + name[index + 1 :]).lower(),
+        (name[: index + 1] + name[index:]).lower(),
+        (name[:index] + name[index : index + 2][::-1] + name[index + 2 :]).lower(),
+    )
+    if slip not in {*(each.lower() for each in REGIONS), "eat", "eats", "est", "wet", "orth"}
+}
+_WORD = re.compile(r"[a-z]+", re.IGNORECASE)
 _NOT_REGION = re.compile(
     rf"\b(?:except|excluding|outside|without|besides|apart from|other than|but not|not in|not)"
     rf"(?: for| in| of)?(?: the)? (?:{'|'.join(REGIONS)})(?:ern)?\b",
@@ -141,6 +154,10 @@ def read_question(question: str, months: Pair) -> Asked:
             "This app does not rank regions. It shows how much each region changed between two "
             "months. Ask about one region, or how a measure changed in all regions."
         )
+    for word in _WORD.findall(question):
+        if word.lower() in _SLIPS:
+            name = _SLIPS[word.lower()]
+            return refused(f"There is no region {word}. If you mean {name}, ask again with {name}.")
     regions = {name.capitalize() for name in _REGION.findall(question)}
     if _NOT_REGION.search(question) or 1 < len(regions) < len(REGIONS):
         return refused(

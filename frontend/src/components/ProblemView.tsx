@@ -32,8 +32,8 @@ export function ProblemView({ problem, failed, onRetry, onEdit }: Props) {
       <h2 className="lead" tabIndex={-1} data-focus="">
         {PROBLEM_TITLE[problem.code]}
       </h2>
-      <p className="prose big">{problem.message}</p>
       {failed && <p className="asked">You asked: {failed}</p>}
+      <p className="prose big">{problem.message}</p>
       <p className="prose">
         {!failed && "Your question is still in the box. "}No number is shown, because none was
         calculated.

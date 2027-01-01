@@ -189,7 +189,9 @@ _MENTIONS: tuple[tuple[re.Pattern[str], frozenset[str]], ...] = tuple(
         (r"new customers?|sign-?ups?|acquisitions?|customers acquired", {"new_customers"}),
         (r"active customers?", {"active_customers"}),
         (r"(?:customer )?churn(?:ed)?(?: customers?)?|(?:lost|departed) customers?"
-         r"|customers? lost|customers? who left", {"churned_customers"}),
+         r"|customers? lost|customers? who left"
+         r"|los(?:e|es|ing|t) (?:(?:so|too|any|some|more|fewer|many|our|the) ){0,2}customers?",
+         {"churned_customers"}),
         (r"(?:marketing|ad|advertising) (?:spend|spending|costs?|budget)|marketing|spend"
          r"|spending|advertising", {"marketing_spend"}),
         (r"refunds?(?:ed)?", {"refunds"}),

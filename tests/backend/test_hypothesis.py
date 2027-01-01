@@ -363,6 +363,8 @@ def refusal(text, held):
         "Most of the fall may come from West, where revenue fell by 42.9%.",
         "Revenue fell by $143,180 (14.2%). Fewer orders in West may explain it.",
         "Orders in West fell by 1,490, from 3,476 to 1,986, which may explain it.",
+        "East rose while West fell, so the West may have a local problem.",
+        "Orders fell in West but North rose, which may hint at a local problem.",
         "Advertising in West fell by 64.4%, which could have brought in fewer orders.",
     ],
 )
@@ -394,6 +396,11 @@ def test_a_true_and_careful_hypothesis_passes(text):
         # More than half of the fall came from West
         "Most of the fall may come from North.",
         "The fall may come mainly from North.",
+        # A region, or every region, stands for the measure asked about
+        "North also rose, which may hint at a shift.",
+        "West may have a problem, but North went up.",
+        "Revenue fell in every region. Weaker demand may explain it.",
+        "All four regions fell, so demand may be weaker.",
         # Certain causes, and too much text
         "West caused the decline. Orders may matter.",
         "Revenue fell because West lost customers. Orders may matter too.",
