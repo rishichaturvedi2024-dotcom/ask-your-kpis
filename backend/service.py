@@ -24,7 +24,14 @@ from backend.contracts import (
 from backend.database import Database
 from backend.errors import AppError, Rejected
 from backend.facts import build_facts
-from backend.hypothesis import MONTHS, check_caution, check_numbers, check_plain
+from backend.hypothesis import (
+    MONTH_NAME,
+    MONTHS,
+    check_caution,
+    check_moves,
+    check_numbers,
+    check_plain,
+)
 from backend.llm import BadModelOutput, LLMClient
 from backend.memory import PendingFollowups, SessionCounter
 from backend.metric import Metric
@@ -200,7 +207,11 @@ class Service:
             retry = f"\n\nYour last text was refused: {reason}." if reason else ""
             try:
                 draft = self._call(self._explainer, user + retry, HypothesisDraft, spent)
-                reason = check_numbers(draft.text, facts) or check_caution(draft.text)
+                reason = (
+                    check_numbers(draft.text, facts)
+                    or check_moves(draft.text, facts)
+                    or check_caution(draft.text)
+                )
             except Rejected as error:
                 reason = error.reason
             if reason is None:
@@ -220,6 +231,7 @@ class Service:
             plan = self._plan(question, months, None, spent)
             if _not_covered(plan, months):
                 return None
+            _check_baseline(question, plan)
             sql = _checked(plan)
         except Rejected as error:
             log.info("follow-up refused code=%s", error.code)
@@ -234,15 +246,17 @@ _NAMES_A_BASELINE = re.compile(
     r"earlier|ago)\b",
     re.IGNORECASE,
 )
+# No letter may follow, or "decrease" and "marketing" would count as months. "Mar2026" is fine.
+_NAMES_A_MONTH = re.compile(rf"\b{MONTH_NAME}(?![^\W\d_])", re.IGNORECASE)
 
 
 def _check_baseline(question: str, plan: SqlPlan) -> None:
-    """Send a plan back once if it picked an unusual month to compare with.
+    """Refuse a plan that picked an unusual month to compare with.
 
-    Only once: wording we do not recognise could still ask for it, and the screen always names
-    the month used.
+    A question is sent back only once: wording we do not recognise could still ask for it, and
+    the screen always names the month used. A follow-up is not offered.
     """
-    named = re.findall("|".join(rf"\b{name[:3]}" for name in MONTHS), question, re.IGNORECASE)
+    named = _NAMES_A_MONTH.findall(question)
     if _NAMES_A_BASELINE.search(question) or len(named) > 1:
         return
     year, month = int(plan.focus_period[:4]), int(plan.focus_period[5:])

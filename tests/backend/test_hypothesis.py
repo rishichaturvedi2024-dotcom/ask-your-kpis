@@ -1,7 +1,7 @@
 import pytest
 
 from backend.contracts import Driver, Facts, Movement, PeriodValue
-from backend.hypothesis import check_numbers, check_plain
+from backend.hypothesis import check_moves, check_numbers, check_plain
 
 
 def facts(**changes):
@@ -136,3 +136,203 @@ def test_plain_text_holds_no_figures():
     assert check_plain("The table does not hold share prices")
     assert not check_plain("The share price was $45")
     assert not check_plain("It doubled")
+
+
+def month(metric, pct, regions=(), everywhere=(), west=(), region=None, period="2026-03", **rest):
+    """Facts as the app builds them: drivers for the whole scope, then for the top region.
+
+    Every line starts at 100, so its change is also its percentage.
+    """
+
+    def move(pct):
+        return {"focus": 100 + pct, "baseline": 100, "delta": pct, "delta_pct": pct}
+
+    return facts(
+        metric=metric, region=region, delta=pct, delta_pct=pct, trend=[],
+        focus=PeriodValue(period=period, value=100 + pct),
+        baseline=PeriodValue(period=f"2026-{int(period[5:]) - 1:02d}", value=100),
+        by_segment=[Movement(segment=name, **move(pct)) for name, pct in dict(regions).items()],
+        drivers=[
+            Driver(metric=name, unit="count", segment=segment, **move(pct))
+            for segment, lines in (("All", everywhere), ("West", west))
+            for name, pct in dict(lines).items()
+        ],
+        **rest,
+    )  # fmt: skip
+
+
+MARCH = month(
+    "Revenue", -14.2175,
+    {"West": -42.895, "North": -1.2391, "East": 1.0434, "South": 0.0905},
+    {"Orders": -13.3958, "New customers": -14.5588, "Active customers": -0.1864,
+     "Churned customers": 12.0, "Marketing spend": -21.243, "Refunds": -11.2006},
+    {"Orders": -42.8654, "New customers": -55.3488, "Active customers": -2.2817,
+     "Churned customers": 33.1395, "Marketing spend": -64.4427, "Refunds": -8.833},
+)  # fmt: skip
+APRIL = month(
+    "Revenue", 9.4703,
+    {"West": 20.1508, "North": 7.3269, "East": 6.911, "South": 5.0536},
+    {"Orders": 9.2412, "New customers": 9.2943, "Active customers": 0.3629,
+     "Churned customers": -7.9545, "Marketing spend": 20.1625, "Refunds": 17.8923},
+    {"Orders": 19.7382, "New customers": 51.0417, "Active customers": -0.4038,
+     "Churned customers": -26.6376, "Marketing spend": 105.6577, "Refunds": 19.4443},
+    period="2026-04",
+)  # fmt: skip
+WEST_SPEND = month(
+    "Marketing spend", 5.1243, region="West", period="2026-11",
+    everywhere={"Revenue": 4.2683, "Orders": 3.888, "New customers": 3.4188,
+                "Active customers": 1.2491, "Churned customers": -4.5198, "Refunds": -34.1528},
+)  # fmt: skip
+ORDER_VALUE = month(
+    "Average order value", 0.3364, kind="ratio", period="2026-05",
+    everywhere={"Revenue": 5.559, "Orders": 5.2051, "New customers": 4.4094,
+                "Active customers": 0.4839, "Churned customers": 0.8818, "Refunds": 3.1166},
+)  # fmt: skip
+COST = month(
+    "Cost per new customer", -7.8246, kind="ratio",
+    everywhere={"Orders": -13.3958, "New customers": -14.5588, "Marketing spend": -21.243},
+)  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("text", "why"),
+    [
+        # The direction is the opposite of the facts
+        ("West may explain the fall, because marketing spend there increased.",
+         "Marketing spend in West fell by 64.4%"),
+        ("Revenue may have dropped because orders rose in West.", "Orders in West fell by 42.9%"),
+        ("Revenue may have dropped because orders in the West region also rose.", "West fell"),
+        ("Revenue may have dropped because West's orders rose sharply.", "Orders in West fell"),
+        ("It may be service. In West, churned customers fell.", "West rose by 33.1%"),
+        ("Revenue may have dropped because orders rose.", "Orders fell by 13.4%"),
+        ("West may explain it, as marketing spend was up in West.", "Marketing spend in West fell"),
+        ("The cause may be West. New customers there rose by 55.3%.", "West fell by 55.3%"),
+        # The percentage belongs to another line
+        ("Most of the fall may come from West, where revenue fell by 14.2%.",
+         "Revenue in West fell by 42.9%"),
+        ("Most of the fall may come from North, where revenue fell by 42.9%.",
+         "Revenue in North fell by 1.2%"),
+        ("Most of the revenue drop may come from the West, where it fell by 14.2%.",
+         "Revenue in West fell by 42.9%"),
+        ("Revenue fell by 42.9% in the North, which may explain it.", "North fell by 1.2%"),
+        ("Revenue may have dropped because orders fell by 55.3%.", "Orders fell by 13.4%"),
+        # The facts hold no such line, so the percentage cannot be its own
+        ("Orders in North fell by 55.3%, which may explain the drop.", "no figure for Orders in N"),
+    ],
+)  # fmt: skip
+def test_a_move_the_facts_contradict_is_refused(text, why):
+    assert why in (check_moves(text, MARCH) or "")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "West may explain most of the fall.",
+        "Most of the fall may come from West, where revenue fell by 42.9%.",
+        "Most of the fall may come from West, where revenue fell by 43%. Marketing spend there "
+        "fell by 64.4% in the same month, which could have brought in fewer orders.",
+        "West may have driven the fall, because marketing spend there fell by 64.4%.",
+        "West may explain why revenue fell by 14.2%.",
+        "Because of the drop in West, revenue fell by 14.2%, perhaps.",
+        "Churned customers rose by 33.1%, and orders fell, so service may be the reason.",
+        "Revenue rose in East, so the fall may be local to West.",
+        # Negation and doubt
+        "Orders in West did not rise, so fewer visits may be the reason.",
+        "It may not be that orders rose in West.",
+        "If orders rose in West, refunds could explain it, but they fell.",
+        "It may be price rather than volume, or orders rose in West.",
+        # Nouns, and words that qualify the measure
+        "The fall in revenue may come from West.",
+        "The revenue increase in East may not be enough.",
+        "A drop in orders in West, and fewer new customers, could explain it.",
+        "Revenue from new customers rose, perhaps.",
+        "Online orders rose, perhaps.",
+        "Marketing spend increased costs, perhaps.",
+        # A claim that is reported or doubted, not made
+        "It is unlikely that refunds increased, so fewer orders in West may be the reason.",
+        "Nothing in the facts shows that orders rose, so the drop may come from West.",
+        "The question asks why refunds rose, but the drop may come from West.",
+        "According to the question, refunds rose, but they fell, so West may be the reason.",
+        "Supposedly, refunds rose, but they fell, so West may be the reason.",
+        # "it" may be something other than the metric
+        "The revenue drop may come from lower customer growth in West, where it fell by 55.3%.",
+        "The revenue drop may reflect lower advertising in the West, where it fell by 64.4%.",
+        "The revenue drop may reflect lost customers in the West, where it rose.",
+        # Two measures or two regions
+        "Orders as well as marketing spend fell by 42.9% and 64.4% in West, perhaps.",
+        "Orders along with new customers fell by 42.9% and 55.3% in West, perhaps.",
+        "New customers, who buy most, and orders fell by 55.3% and 42.9% in West, perhaps.",
+        "Orders (and new customers) fell by 42.9% in West, perhaps.",
+        "New customers and orders fell by 55.3% and 42.9%, which may explain West.",
+        "Orders in West and new customers fell by 42.9%, which may matter.",
+        "Revenue fell by 1.2% and 42.9% in North and West, perhaps.",
+        "West and North, where revenue fell by 42.9% and 1.2%, may explain it.",
+        "West may matter more than North. New customers there fell by 55.3%.",
+        "Revenue fell by 14.2% while orders in West fell by 42.9%, so West may be the reason.",
+        # Places the facts hold no line for
+        "West may explain the fall, while orders rose in East.",
+        "West may explain the fall, but elsewhere orders rose.",
+        "West may explain the fall, but orders rose in the other regions.",
+        "North may have held up because orders rose.",
+        "Most regions may have held up, as orders rose slightly.",
+        "Eastern stores may have done better because orders rose slightly.",
+        "Apart from West, orders rose slightly, so the cause may be local.",
+        "Besides West, orders rose slightly, so the cause may be local.",
+        "Everywhere but West, orders rose slightly, so the cause may be local.",
+        "In the remaining regions, orders rose slightly, so the cause may be local.",
+        # Other months
+        "Orders in West rose in January, so March may be a correction.",
+        "Revenue in West rose the year before, so this may be a correction.",
+        "In March 2025 orders rose, perhaps.",
+        "January may have been unusual. Orders in West rose by 42.9%.",
+        "Historically, orders rose when marketing did, so the fall may be local.",
+        "During the holidays, orders rose, so the fall may be a return to normal.",
+        "In the past, orders rose, so the fall may be local.",
+        # Counts and levels are for check_numbers
+        "Orders in West fell by 1,490, from 3,476 to 1,986, which may explain it.",
+    ],
+)
+def test_a_move_that_agrees_or_is_not_clear_passes(text):
+    assert check_moves(text, MARCH) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "held"),
+    [
+        ("Revenue rose in all regions, with the West leading the increase. Orders and new "
+         "customers also rose, but churned customers fell. Marketing spend increased "
+         "significantly in the West, which could have impacted revenue positively.", APRIL),
+        ("Most of the revenue decline may come from the West, where it fell by 42.9%. New "
+         "customers there fell by 55.3%, which could have left fewer people to order.", MARCH),
+        ("Most of the increase in marketing spend may come from the rise in revenue, which rose "
+         "by 4.3% in November 2026.", WEST_SPEND),
+        ("The average order value rose slightly, while revenue and orders both increased "
+         "significantly. This suggests that the increase in orders might have pulled up the "
+         "average order value, rather than a decrease in average order value.", ORDER_VALUE),
+        ("The revenue increase may be tied to the order volume in the West, where it rose by "
+         "19.7%.", APRIL),
+        ("The question assumes that revenue dropped, but it rose by 9.5%, and the West may have "
+         "led this.", APRIL),
+        ("Cost per new customer and marketing spend fell by 7.8% and 21.2%, which may be linked.",
+         COST),
+        ("Spend in West rose by 105.7%, and new customers there rose by 51.0%. The two may be "
+         "linked.", APRIL),
+    ],
+)  # fmt: skip
+def test_whole_answers_that_fit_their_facts_pass(text, held):
+    assert check_moves(text, held) is None
+
+
+def test_moves_are_read_within_the_region_that_was_asked_about():
+    assert check_moves("It may be demand, as revenue in the West rose by 4.3%.", WEST_SPEND) is None
+    assert check_moves("It may be demand, because revenue fell.", WEST_SPEND)
+    assert check_moves("It may be demand, because orders in West fell.", WEST_SPEND)
+
+
+def test_moves_of_ratios_and_of_measures_that_stood_still():
+    assert check_moves("The average order value fell, perhaps.", ORDER_VALUE)
+    rate = month("Churn rate", 1.5, kind="ratio", unit="percent", everywhere={"Orders": 0})
+    rate = rate.model_copy(update={"delta_pct": 50.0})
+    for share in ("1.5%", "50%", "1.5 percentage points", "50 percent"):
+        assert check_moves(f"Churn rate rose by {share}, perhaps.", rate) is None
+    assert "Orders did not change" in check_moves("It may be demand, because orders rose.", rate)

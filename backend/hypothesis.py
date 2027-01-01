@@ -1,4 +1,4 @@
-"""Rejects model text that cites a figure the facts do not hold.
+"""Rejects model text that cites a figure the facts do not hold, or plainly contradicts them.
 
 Code owns the numbers, so text is refused when in doubt: a figure that cannot be read counts
 as one that is missing. Number words that state a size ("doubled", "half", "fourteen
@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Literal
 
-from backend.contracts import Facts, Unit
+from backend.contracts import ALL, REGIONS, Facts, Movement, Unit
 
 MONTHS = (
     "January", "February", "March", "April", "May", "June",
@@ -28,8 +28,8 @@ class Figure:
     is_change: bool
 
 
-_MONTH = r"(?:" + "|".join(f"{name}|{name[:3]}" for name in MONTHS) + r"|Sept)\b\.?"
-_NAMED = re.compile(rf"\b({_MONTH})(?:\s+of|,)?\s+(\d{{4}})(?![\d,.]*\d)", re.IGNORECASE)
+MONTH_NAME = r"(?:" + "|".join(f"{name}|{name[:3]}" for name in MONTHS) + "|Sept)"
+_NAMED = re.compile(rf"\b({MONTH_NAME}\b\.?)(?:\s+of|,)?\s+(\d{{4}})(?![\d,.]*\d)", re.IGNORECASE)
 _ISO = re.compile(r"(?<![\w$.,-])(\d{4}-\d{2})(?:-01)?(?![\w-])")
 _YEAR = re.compile(
     r"\b(?:in|during|since|until|early|late|mid|year)[\s-]+(\d{4})(?:'s)?"
@@ -81,6 +81,30 @@ _AFTER = re.compile(
 )
 _CLAUSE = re.compile(r"[.;:,](?!\d)|\b(?:and|while|but|as|with|when|after|because|which)\b", re.I)
 
+# For check_moves, which reads only plain statements such as "orders in West fell by 42.9%".
+_REGION = rf"(?:{'|'.join(REGIONS)})"
+_PLACE = rf"(?: there| in (?:the )?{_REGION}(?: region)?)?"
+_ROSE = "rose|grew|increased|climbed|jumped|(?:was|were) up"
+_FELL = "fell|dropped|declined|decreased|shrank|slid|dipped|slumped|(?:was|were) down"
+_TOPIC = r"\b(?:customers?|orders|revenue|sales|spend(?:ing)?|marketing|refunds|churn|value|rate)\b"
+# "orders and refunds fell by": the figure may belong to either.
+_JOINED = re.compile(
+    rf"{_TOPIC}{_PLACE},?(?: \(?(?:and|or|&|plus|as well as|along with|together with))?"
+    r" \(?(?:the |its )?$",
+    re.IGNORECASE,
+)
+# A sentence with one of these may deny or doubt the move, or be about another place or time.
+_UNCLEAR = re.compile(
+    r"n't\b|\b(?:not|no|never|nor|neither|cannot|without|rather|instead|if|unless|whether|would"
+    r"|should|had|expected|question|premise|unlikely|supposedly|assum\w+|believe\w*|claim\w*"
+    r"|others?|elsewhere|rest|outside|except|excluding|apart|aside|besides|remaining|everywhere"
+    r"|regions|(?:north|south|east|west)ern|unlike|respectively|usually|normally|often|typically"
+    r"|historically|years?|quarters?|months|weeks?|during|holidays?|earlier|previous(?:ly)?|prior"
+    r"|past|last|first|since|until|before|after|later|next|then|recent(?:ly)?|ago)\b"
+    rf"|\b{_REGION}(?: region)?(?:,|,? (?:and|or|&)) (?:in )?(?:the )?{_REGION}\b",
+    re.IGNORECASE,
+)
+
 
 def check_numbers(text: str, facts: Facts, periods: Iterable[str] = ()) -> str | None:
     """Return why the text is refused, or None. `periods` are months it may also name."""
@@ -116,6 +140,53 @@ def check_caution(text: str) -> str | None:
     if _CAUTION.search(text):
         return None
     return 'it must suggest a possible reason, not repeat the facts; use "may", "might" or "could"'
+
+
+def check_moves(text: str, facts: Facts) -> str | None:
+    """Return why the text is refused when it plainly says a measure moved as it did not.
+
+    Only clear statements are judged. Anything else passes: losing a good hypothesis is worse
+    than missing a rare bad one.
+    """
+    lines = [(facts.metric, facts.region, facts.unit, facts)]
+    lines += [(facts.metric, item.segment, facts.unit, item) for item in facts.by_segment]
+    lines += [
+        (item.metric, facts.region if item.segment == ALL else item.segment, item.unit, item)
+        for item in facts.drivers
+    ]
+    statement = _statement({name for name, *_ in lines})
+    text = " ".join(_normalise(text).split())
+    if _other_month(text, facts.focus.period):
+        return None
+    everywhere, seen = _regions(text), set()
+    for sentence in re.split(r"(?<=[.!?]) ", text):
+        plain = "" if _UNCLEAR.search(sentence) else sentence
+        for match in statement.finditer(plain):
+            before = plain[: match.start("name")]
+            if _JOINED.search(before):
+                continue
+            regions = _regions(match.group())
+            if not regions and re.search(r"\bthere\b", match.group(), re.I):
+                regions = seen | _regions(before)
+                if not regions:
+                    continue
+            if len(regions) > 1:
+                continue
+            region = next(iter(regions), None)
+            pronoun = match["name"].lower() == "it"  # it may be any measure in that region
+            if pronoun and not match["share"]:
+                continue
+            own = [line for line in lines if pronoun or line[0].lower() == match["name"].lower()]
+            held = [line for line in own if line[1] == region] if region else own
+            if not region and everywhere - {line[1] for line in own}:
+                continue  # it may be about a region whose line the facts do not hold
+            if held and not any(_agrees(match, unit, item) for *_, unit, item in held):
+                return f'"{_quote(match)}" is wrong: the facts show that {_moved(*held[0])}'
+            if not held and match["share"]:
+                name = f"{own[0][0]} in {region}"
+                return f'"{_quote(match)}" is wrong: the facts hold no figure for {name}'
+        seen |= _regions(sentence)
+    return None
 
 
 def check_plain(text: str) -> bool:
@@ -236,3 +307,63 @@ def _direction(before: str, after: str) -> int:
     if not found:
         return 0
     return 1 if found["up"] else -1
+
+
+def _statement(names: Iterable[str]) -> re.Pattern[str]:
+    """Matches "[measure] [in region] rose or fell [by n%]" when it stands on its own."""
+    measures = "|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+    return re.compile(
+        rf"(?:\b{_REGION}(?: region)?,? where |(?:^|[,;:(] ?|\b(?:and|but|while|as|because|so|when"
+        rf"|though|although) )(?:in (?:the )?{_REGION}(?: region)?,? )?)"
+        rf"(?:(?:the )?{_REGION}(?:'s)? |the |its )?(?P<name>{measures}|(?<=where )it){_PLACE}"
+        rf"(?: also)? (?:(?P<up>{_ROSE})|{_FELL})"
+        rf"(?: (?:sharply|slightly|steeply|strongly|significantly))?{_PLACE}"
+        # Two percentages in a row belong to two measures, so neither is read.
+        r"(?:(?: by)?(?: about| around)? (?P<share>\d+(?:\.\d+)?) ?(?:%|percent\b)"
+        r"(?!(?:,|,? and|,? or) (?:by )?\d))?"
+        rf"{_PLACE}(?! (?:and|but) (?:{_ROSE}|{_FELL})\b)"
+        r"(?=$|[.,;:!?)]| (?:and|but|while|as|because|which|so|when|by|from|to|too"
+        rf"|in (?:the same month|{MONTH_NAME}))\b)",
+        re.IGNORECASE,
+    )
+
+
+def _regions(text: str) -> set[str]:
+    return {name.capitalize() for name in re.findall(rf"\b{_REGION}\b", text, re.IGNORECASE)}
+
+
+def _other_month(text: str, period: str) -> bool:
+    """True when the text names a month or year other than `period`."""
+    month = MONTHS[int(period[5:]) - 1][:3]
+    return (
+        any(name[:3] != month for name in re.findall(rf"\b{MONTH_NAME}\b", text))
+        or any(year != period[:4] for year in re.findall(r"\b20\d\d\b", text))
+        or any(named != period for named in re.findall(r"\b\d{4}-\d\d\b", text))
+    )
+
+
+def _agrees(match: re.Match[str], unit: Unit, item: Movement | Facts) -> bool:
+    if item.delta * (1 if match["up"] else -1) <= 0:
+        return False
+    if not match["share"]:
+        return True
+    half_unit = 0.5 * 10 ** -len(match["share"].partition(".")[2])
+    changes = [item.delta_pct, item.delta if unit == "percent" else None]
+    return any(
+        change is not None and abs(abs(change) - float(match["share"])) <= half_unit + 1e-9
+        for change in changes
+    )
+
+
+def _quote(match: re.Match[str]) -> str:
+    return match.group().strip(" ,;:(")
+
+
+def _moved(name: str, region: str | None, unit: Unit, item: Movement | Facts) -> str:
+    name = f"{name} in {region}" if region else name
+    if item.delta == 0:
+        return f"{name} did not change"
+    way = "rose" if item.delta > 0 else "fell"
+    if unit == "percent":
+        return f"{name} {way} by {abs(item.delta):.1f} percentage points"
+    return f"{name} {way}" + ("" if item.delta_pct is None else f" by {abs(item.delta_pct):.1f}%")

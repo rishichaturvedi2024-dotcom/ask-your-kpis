@@ -86,7 +86,7 @@ Tests that need MySQL skip themselves when it is not running.
 ## Known limits
 
 - It compares one month with one other month. It does not answer for weeks, quarters, whole years or forecasts.
-- Code rejects any number in a hypothesis that is not in the facts. It cannot yet tell when a real number is credited to the wrong region.
+- Code rejects any number in a hypothesis that is not in the facts. It also rejects a plain statement that gives a real number to the wrong region or measure, or says something rose when it fell. It reads only simple wording, such as "orders in West fell by 42.9%". Mix-ups in other wording, in text that names no region ("Revenue rose") or another month, can still get through. A correct hypothesis may occasionally be refused; the numbers still show.
 - With the default model, the ten-question check scored 10 of 10 on 1 January 2027. A model can answer differently another time.
 
 ## More
