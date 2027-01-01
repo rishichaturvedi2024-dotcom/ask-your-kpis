@@ -1,0 +1,278 @@
+import type { CSSProperties } from "react";
+import {
+  changeParts,
+  direction,
+  formatChange,
+  formatPct,
+  formatValue,
+  monthName,
+  scopeTitle,
+  WORD,
+} from "../format";
+import type { Driver, Facts, Followup, Hypothesis, Movement, Unit } from "../types";
+import type { Shown } from "../useAsk";
+import { Triangle } from "./icons";
+import { PROBLEM_TITLE } from "./ProblemView";
+import { SqlBlock } from "./SqlBlock";
+import { TrendChart } from "./TrendChart";
+
+interface Props {
+  shown: Extract<Shown, { kind: "answer" }>;
+  facts: Facts;
+  modelName: string | undefined;
+  onRunFollowup: (followup: Followup) => void;
+}
+
+export function AnswerView({ shown, facts, modelName, onRunFollowup }: Props) {
+  const { answer } = shown;
+  return (
+    <div className="grid answer">
+      <section className="main-col">
+        {shown.nameQuestion && <p className="asked">Answer to: {answer.question}</p>}
+        <Headline facts={facts} />
+        <TrendChart facts={facts} />
+      </section>
+      <div className="side-col">
+        <Regions facts={facts} />
+        <Guess hypothesis={answer.hypothesis} modelName={modelName} />
+        {answer.sql && (
+          <SqlBlock
+            title="Show the SQL behind this answer"
+            sql={answer.sql}
+            note="Written by a model, checked by code, and run with read-only access."
+          />
+        )}
+      </div>
+      {facts.drivers.length > 0 && <Drivers facts={facts} />}
+      {answer.followup && (
+        <FollowupOffer shown={shown} followup={answer.followup} onRun={onRunFollowup} />
+      )}
+    </div>
+  );
+}
+
+function Headline({ facts }: { facts: Facts }) {
+  const way = direction(facts.delta, facts.unit);
+  const value = formatValue(facts.focus.value, facts.unit);
+  const { change, against } = changeParts(facts);
+  return (
+    <>
+      <h2 className="lead" tabIndex={-1} data-focus="">
+        {scopeTitle(facts)}
+      </h2>
+      <p className="number" style={{ "--chars": value.length } as CSSProperties}>
+        <span>{value}</span>
+      </p>
+      <p className={`change change-${way}`}>
+        <Triangle way={way} />
+        <b>{change}</b> {against}
+      </p>
+      {facts.delta_pct === null && facts.unit !== "percent" && way !== "flat" && (
+        <p className="small">There is no percentage, because the earlier figure is zero.</p>
+      )}
+    </>
+  );
+}
+
+function Regions({ facts }: { facts: Facts }) {
+  const moves = facts.by_segment;
+  const most = Math.max(...moves.map((move) => Math.abs(move.delta)), 0);
+  return (
+    <section>
+      <h2>Where it moved</h2>
+      {moves.length > 1 ? (
+        <ul className="regions">
+          {moves.map((move) => (
+            <Region key={move.segment} move={move} unit={facts.unit} most={most} />
+          ))}
+        </ul>
+      ) : (
+        <p>{noSplit(facts)}</p>
+      )}
+    </section>
+  );
+}
+
+function noSplit(facts: Facts): string {
+  if (facts.region) return `This answer covers ${facts.region} only, so there is no split.`;
+  if (facts.kind === "ratio") {
+    return "There is no split by region. This figure is an average or a rate, and those cannot be added up across regions.";
+  }
+  return "The query did not return a split by region.";
+}
+
+function Region({ move, unit, most }: { move: Movement; unit: Unit; most: number }) {
+  const way = direction(move.delta, unit);
+  const pct = formatPct(move.delta_pct, unit);
+  return (
+    <li>
+      <span>{move.segment}</span>
+      <span className="bar" aria-hidden="true">
+        <span
+          className={`bar-${way}`}
+          style={{ width: most > 0 ? `${(Math.abs(move.delta) / most) * 100}%` : 0 }}
+        />
+      </span>
+      <b>
+        <Triangle way={way} />
+        {way === "flat" ? (
+          "No change"
+        ) : (
+          <>
+            <span className="sr-only">{WORD[way]} </span>
+            {formatChange(move.delta, unit)}
+          </>
+        )}
+      </b>
+      <span className="region-pct">{way !== "flat" && pct}</span>
+    </li>
+  );
+}
+
+const CONFIDENCE: Record<Hypothesis["confidence"], string> = {
+  low: "Low confidence: a lead to check, no more.",
+  medium: "Medium confidence: it fits the figures, but nothing here proves it.",
+};
+
+function Guess({
+  hypothesis,
+  modelName,
+}: {
+  hypothesis: Hypothesis | null;
+  modelName: string | undefined;
+}) {
+  if (!hypothesis) {
+    return (
+      <section>
+        <h2>No hypothesis this time</h2>
+        <p>
+          The model gave no explanation that passed the checks, so none is shown. The figures are not
+          affected.
+        </p>
+      </section>
+    );
+  }
+  return (
+    <section className="guess">
+      <div>
+        <h2>Hypothesis, not a measurement</h2>
+        <p>{hypothesis.text}</p>
+        <p className="confidence">{CONFIDENCE[hypothesis.confidence]}</p>
+        <p className="small">Written by a model{modelName ? `, ${modelName}` : ""}.</p>
+      </div>
+    </section>
+  );
+}
+
+function Drivers({ facts }: { facts: Facts }) {
+  const segments = [...new Set(facts.drivers.map((driver) => driver.segment))];
+  const metrics = [...new Set(facts.drivers.map((driver) => driver.metric))];
+  const name = (segment: string) =>
+    segment === "All" ? (facts.region ?? "All regions") : segment;
+  return (
+    <section className="main-col drivers">
+      <h2 id="drivers">What else moved</h2>
+      <p className="small">
+        Measured, {monthName(facts.focus.period)} against {monthName(facts.baseline.period)}. Moving
+        together does not prove a cause.
+      </p>
+      <table aria-labelledby="drivers">
+        <thead>
+          <tr>
+            <th scope="col">Measure</th>
+            {segments.map((segment) => (
+              <th scope="col" key={segment}>
+                {name(segment)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {metrics.map((metric) => (
+            <tr key={metric}>
+              <th scope="row">{metric}</th>
+              {segments.map((segment) => (
+                <td key={segment}>
+                  <DriverCell
+                    driver={facts.drivers.find(
+                      (each) => each.metric === metric && each.segment === segment,
+                    )}
+                  />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function DriverCell({ driver }: { driver: Driver | undefined }) {
+  if (!driver) return <>Not available</>;
+  const { delta, unit, focus, baseline } = driver;
+  const way = direction(delta, unit);
+  if (way === "flat") return <>No change, {formatValue(focus, unit)}</>;
+  return (
+    <>
+      <b>
+        <Triangle way={way} />
+        <span className="sr-only">{WORD[way]} </span>
+        {formatPct(driver.delta_pct, unit) ?? formatChange(delta, unit)}
+      </b>{" "}
+      <span className="from-to">
+        {formatValue(baseline, unit)} to {formatValue(focus, unit)}
+      </span>
+    </>
+  );
+}
+
+function FollowupOffer({
+  shown,
+  followup,
+  onRun,
+}: {
+  shown: Props["shown"];
+  followup: Followup;
+  onRun: (followup: Followup) => void;
+}) {
+  const problem = shown.followupProblem;
+  return (
+    <section className="side-col followup">
+      <h2>Suggested follow-up</h2>
+      <p className="followup-question">{followup.question}</p>
+      {problem && (
+        <div className="notice">
+          <h3 tabIndex={-1} data-focus="first">
+            {PROBLEM_TITLE[problem.code]}
+          </h3>
+          <p>{problem.message}</p>
+        </div>
+      )}
+      <SqlBlock
+        title="SQL for this follow-up"
+        sql={followup.sql}
+        note={
+          shown.followupState === "ready"
+            ? "Written by a model and checked by code. Not run yet."
+            : "Written by a model and checked by code."
+        }
+        open
+      />
+      {shown.followupState === "ready" && (
+        <>
+          <button type="button" className="button" onClick={() => onRun(followup)}>
+            Run follow-up
+          </button>
+          <p className="small">It runs only when you press the button.</p>
+        </>
+      )}
+      {shown.followupState !== "ready" && (
+        <p className="small">
+          {shown.followupState === "sent" && "You cancelled this after it was sent. "}
+          It cannot be run again. To get its answer, type the question in the box above.
+        </p>
+      )}
+    </section>
+  );
+}

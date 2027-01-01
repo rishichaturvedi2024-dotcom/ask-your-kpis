@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { answer, average, flat, rate, zeroBaseline } from "./dev/fixtures";
+import { changeParts, direction, formatChange, formatPct, formatTick, formatValue, monthName, summary } from "./format";
+import { niceScale } from "./scale";
+
+describe("formatValue", () => {
+  it.each([
+    [863884.29, "currency", "$863,884"],
+    [89.8, "currency", "$89.80"],
+    [-12.5, "currency", "-$12.50"],
+    [0, "currency", "$0"],
+    [9620, "count", "9,620"],
+    [0.43, "count", "0.43"],
+    [3.29, "percent", "3.3%"],
+  ] as const)("%s as %s is %s", (value, unit, text) => {
+    expect(formatValue(value, unit)).toBe(text);
+  });
+});
+
+describe("changes", () => {
+  it("shows a percent metric in points and without a percentage", () => {
+    expect(formatChange(-0.36, "percent")).toBe("0.4 points");
+    expect(formatPct(-12, "percent")).toBeNull();
+    expect(changeParts(rate.facts!)).toEqual({
+      change: "Up 0.4 points",
+      against: "against 2.9% in February 2026",
+    });
+  });
+
+  it("never shows a moved figure as 0.0%", () => {
+    expect(formatPct(0.02, "count")).toBe("under 0.1%");
+    expect(formatPct(null, "count")).toBeNull();
+  });
+
+  it("treats a change too small to show as flat", () => {
+    expect(direction(0, "count")).toBe("flat");
+    expect(direction(-0.02, "percent")).toBe("flat");
+    expect(direction(0.004, "currency")).toBe("flat");
+    expect(direction(-0.01, "currency")).toBe("down");
+  });
+
+  it("puts each result into one sentence", () => {
+    expect(summary(answer.facts!)).toBe(
+      "Revenue, March 2026: $863,884. Down $143,180 (14.2%) against $1,007,064 in February 2026.",
+    );
+    expect(summary(average.facts!)).toContain("$89.80. Down $0.86 (0.9%) against $90.66");
+    expect(summary(flat.facts!)).toContain("No change from 9,620");
+    expect(summary(zeroBaseline.facts!)).toContain("Up $5,000 against $0 in February 2026");
+  });
+});
+
+it("names months", () => {
+  expect(monthName("2026-12")).toBe("December 2026");
+  expect(monthName("2025-01")).toBe("January 2025");
+});
+
+describe("scale", () => {
+  it("covers the data on round ticks", () => {
+    const { low, high, ticks } = niceScale([863884, 1164717]);
+    expect(low).toBeLessThanOrEqual(863884);
+    expect(high).toBeGreaterThanOrEqual(1164717);
+    expect(ticks.map((tick) => formatTick(tick, "currency"))).toEqual([
+      "$800K", "$1M", "$1.2M",
+    ]);
+  });
+
+  it("starts at zero when the data nearly does, and survives equal or zero values", () => {
+    expect(niceScale([0, 5000]).low).toBe(0);
+    expect(niceScale([100, 1000]).low).toBe(0);
+    expect(niceScale([0, 0])).toMatchObject({ low: 0 });
+    const same = niceScale([50, 50]);
+    expect(same.high).toBeGreaterThan(same.low);
+  });
+});

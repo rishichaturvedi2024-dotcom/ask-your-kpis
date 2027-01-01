@@ -1,0 +1,267 @@
+import { act, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import { App } from "./App";
+import { ProblemError, type Client } from "./api";
+import { EXAMPLES } from "./components/EmptyState";
+import * as fixtures from "./dev/fixtures";
+import type { Answer } from "./types";
+
+const QUESTION = "Why did revenue drop in March?";
+
+function setup(overrides: Partial<Client> = {}) {
+  const client = {
+    ask: vi.fn<Client["ask"]>().mockResolvedValue(fixtures.answer),
+    runFollowup: vi.fn<Client["runFollowup"]>().mockResolvedValue(fixtures.followupAnswer),
+    health: vi.fn<Client["health"]>().mockResolvedValue(fixtures.health),
+    ...overrides,
+  };
+  render(<App client={client} />);
+  return { client, user: userEvent.setup() };
+}
+
+const box = () => screen.getByRole("textbox", { name: /your question/i });
+const bigNumber = () => screen.queryByText("$863,884", { selector: ".number *" });
+const heading = (name: string | RegExp) => screen.findByRole("heading", { name });
+const fail = (code: (typeof fixtures.PROBLEMS)[number]["code"]) =>
+  new ProblemError(code, fixtures.PROBLEMS.find((each) => each.code === code)?.message ?? "No reply");
+
+async function show(answer: Answer) {
+  const runFollowup = vi.fn<Client["runFollowup"]>().mockResolvedValue(fixtures.followupAnswer);
+  const result = { ...setup({ ask: vi.fn().mockResolvedValue(answer), runFollowup }), runFollowup };
+  await result.user.type(box(), `${QUESTION}{Enter}`);
+  await waitFor(() => expect(screen.queryByText(/so far/)).not.toBeInTheDocument());
+  return result;
+}
+
+describe("empty", () => {
+  it("shows the covered months and examples that fill the box and ask", async () => {
+    const { client, user } = setup();
+    expect(await screen.findByText("Synthetic data, January 2025 to December 2026")).toBeVisible();
+    for (const example of EXAMPLES) expect(screen.getByRole("button", { name: example })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: EXAMPLES[1] }));
+    expect(box()).toHaveValue(EXAMPLES[1]);
+    expect(client.ask).toHaveBeenCalledExactlyOnceWith(EXAMPLES[1], expect.any(AbortSignal));
+    // The button that was pressed is gone, so focus lands on the result.
+    expect(await heading("Revenue, March 2026")).toHaveFocus();
+  });
+
+  it.each([
+    [{ ...fixtures.health, db: "down", months_covered: null }, /database is not responding/],
+    [{ ...fixtures.health, model: "down" }, /model is not responding/],
+    [{ ...fixtures.health, model: "not_configured" }, /No model is set up/],
+  ] as const)("warns early when a part is down", async (health, text) => {
+    setup({ health: vi.fn().mockResolvedValue(health) });
+    expect(await screen.findByText(text)).toBeVisible();
+  });
+
+  it("says so when the server cannot be reached", async () => {
+    setup({ health: vi.fn().mockRejectedValue(fail("unreachable" as never)) });
+    expect(await screen.findByText(/app is not responding/)).toBeVisible();
+    expect(screen.getByText("Synthetic data, months not available")).toBeVisible();
+  });
+});
+
+describe("the question box", () => {
+  it("refuses an empty question without asking", async () => {
+    const { client, user } = setup();
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+    expect(screen.getByText("Type a question first.")).toBeVisible();
+    expect(box()).toHaveFocus();
+    expect(client.ask).not.toHaveBeenCalled();
+  });
+
+  it("counts near the limit and refuses 501 characters", async () => {
+    const { client, user } = setup();
+    await user.click(box());
+    await user.paste("a".repeat(399));
+    expect(screen.queryByText(/of 500 characters/)).not.toBeInTheDocument();
+    await user.paste("a".repeat(101));
+    expect(screen.getByText("500 of 500 characters")).toBeVisible();
+    await user.paste("a");
+    expect(screen.getByText(/Too long by 1/)).toBeVisible();
+    await user.keyboard("{Enter}");
+    expect(client.ask).not.toHaveBeenCalled();
+    await user.keyboard("{Backspace}{Enter}");
+    expect(client.ask).toHaveBeenCalledOnce();
+  });
+});
+
+describe("loading", () => {
+  it("shows elapsed time and can be cancelled, which drops the late answer", async () => {
+    let finish!: (answer: Answer) => void;
+    const ask = vi.fn<Client["ask"]>(() => new Promise((resolve) => (finish = resolve)));
+    const { user } = setup({ ask });
+    await user.type(box(), `${QUESTION}{Enter}`);
+    expect(await heading("Working on your question")).toBeVisible();
+    expect(screen.getByText(/so far/)).toHaveTextContent("0 seconds so far");
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(ask.mock.calls[0]![1].aborted).toBe(true);
+    await act(async () => finish(fixtures.answer));
+    expect(bigNumber()).not.toBeInTheDocument();
+    expect(box()).toHaveValue(QUESTION);
+    expect(box()).toHaveFocus();
+  });
+
+  it("ignores an older answer once a newer question is asked", async () => {
+    const finish: ((answer: Answer) => void)[] = [];
+    const ask = vi.fn<Client["ask"]>(() => new Promise((resolve) => finish.push(resolve)));
+    const { user } = setup({ ask });
+    await user.type(box(), "First{Enter}");
+    await user.keyboard("{Enter}");
+    expect(ask).toHaveBeenCalledOnce();
+    await user.clear(box());
+    await user.type(box(), "Second{Enter}");
+    await act(async () => finish[1]!(fixtures.flat));
+    await act(async () => finish[0]!(fixtures.answer));
+    expect(await heading("Orders, March 2026")).toBeVisible();
+    expect(bigNumber()).not.toBeInTheDocument();
+  });
+});
+
+describe("answer", () => {
+  it("reads number, change, where, guess, and announces the result", async () => {
+    await show(fixtures.answer);
+    const text = document.querySelector("main")!.textContent!;
+    const order = ["$863,884", "Down $143,180 (14.2%)", "Where it moved", "Hypothesis, not a measurement", "What else moved"];
+    const places = order.map((part) => text.indexOf(part));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
+    expect(screen.getByText(/^Revenue, March 2026: \$863,884\. Down/)).toHaveAttribute("role", "status");
+    expect(screen.getByText(/^Medium confidence/)).toBeVisible();
+    expect(screen.getByText(/A model writes the query and the hypothesis/)).toBeVisible();
+    expect(box()).toHaveValue(QUESTION);
+    expect(box()).toHaveFocus();
+  });
+
+  it("shows the split and the other measures with words for direction", async () => {
+    await show(fixtures.answer);
+    const west = screen.getAllByRole("listitem")[0]!;
+    expect(west).toHaveTextContent("WestDown $142,31042.9%");
+    const spend = screen.getByRole("row", { name: /Marketing spend/ });
+    expect(spend).toHaveTextContent("Down 64.4%");
+    expect(spend).toHaveTextContent("$29,180 to $10,375");
+  });
+
+  it("keeps the SQL one step away and copies it", async () => {
+    const { user } = await show(fixtures.bare);
+    const sql = screen.getByText(fixtures.bare.sql!);
+    expect(sql).not.toBeVisible();
+    await user.click(screen.getByText("Show the SQL behind this answer"));
+    expect(sql).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Copy SQL" }));
+    expect(await navigator.clipboard.readText()).toBe(fixtures.bare.sql);
+    expect(await screen.findByText("Copied")).toBeVisible();
+  });
+
+  it("stands without a hypothesis or a follow-up", async () => {
+    await show(fixtures.bare);
+    expect(bigNumber()).toBeVisible();
+    expect(await heading("No hypothesis this time")).toBeVisible();
+    expect(screen.queryByText("Suggested follow-up")).not.toBeInTheDocument();
+  });
+
+  it("explains a missing split and a missing percentage", async () => {
+    await show(fixtures.zeroBaseline);
+    expect(screen.getByText("The query did not return a split by region.")).toBeVisible();
+    expect(screen.getByText(/earlier figure is zero/)).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/null|NaN|Infinity/);
+  });
+
+  it("describes a rate in points and never splits it", async () => {
+    await show(fixtures.rate);
+    expect(screen.getByText("Up 0.4 points", { selector: "b" })).toBeVisible();
+    expect(screen.getByText(/those cannot be added up/)).toBeVisible();
+  });
+
+  it("renders server text as text", async () => {
+    await show({
+      ...fixtures.answer,
+      hypothesis: { text: "<img src=x onerror=alert(1)>", confidence: "low" },
+    });
+    expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeVisible();
+    expect(document.querySelector("img")).toBeNull();
+  });
+
+  it("says what the table holds when a question is not covered", async () => {
+    await show(fixtures.notCovered);
+    expect(await heading("Not covered by this table")).toBeVisible();
+    expect(screen.getByText(fixtures.notCovered.message!)).toBeVisible();
+    expect(box()).toHaveValue(QUESTION);
+  });
+});
+
+describe("errors", () => {
+  const titles = new Set<string>();
+
+  it.each(fixtures.PROBLEMS)("$code has its own title and keeps the question", async (problem) => {
+    const { user } = setup({ ask: vi.fn().mockRejectedValue(fail(problem.code)) });
+    await user.type(box(), `${QUESTION}{Enter}`);
+    const message = await screen.findByText(problem.message);
+    expect(message).toBeVisible();
+    const title = within(screen.getByRole("main")).getByRole("heading").textContent!;
+    expect(titles).not.toContain(title);
+    titles.add(title);
+    expect(box()).toHaveValue(QUESTION);
+  });
+
+  it("asks again with the text in the box", async () => {
+    const ask = vi.fn<Client["ask"]>().mockRejectedValueOnce(fail("model_down"));
+    ask.mockResolvedValue(fixtures.answer);
+    const { user } = setup({ ask });
+    await user.type(box(), `${QUESTION}{Enter}`);
+    await user.click(await screen.findByRole("button", { name: "Ask again" }));
+    expect(await heading("Revenue, March 2026")).toBeVisible();
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(ask.mock.calls[1]![0]).toBe(QUESTION);
+  });
+});
+
+describe("follow-up", () => {
+  const run = () => screen.getByRole("button", { name: "Run follow-up" });
+
+  it("shows its question and SQL and runs only when clicked", async () => {
+    const { runFollowup, user } = await show(fixtures.answer);
+    const { question, sql, id } = fixtures.answer.followup!;
+    expect(screen.getByText(question)).toBeVisible();
+    expect(screen.getByText(sql)).toBeVisible();
+    expect(runFollowup).not.toHaveBeenCalled();
+    await user.click(run());
+    expect(runFollowup).toHaveBeenCalledExactlyOnceWith(id, expect.any(AbortSignal));
+    expect(await heading("Marketing spend in West, April 2026")).toHaveFocus();
+    expect(screen.getByText(`Answer to: ${question}`)).toBeVisible();
+    expect(screen.getByText(/covers West only/)).toBeVisible();
+    expect(box()).toHaveValue(QUESTION);
+  });
+
+  it("can run again after db_down and keeps the first answer", async () => {
+    const { runFollowup, user } = await show(fixtures.answer);
+    runFollowup.mockRejectedValue(fail("db_down"));
+    await user.click(run());
+    expect(await heading("The database is down")).toHaveFocus();
+    expect(bigNumber()).toBeVisible();
+    expect(run()).toBeEnabled();
+  });
+
+  it.each(["followup_gone", "bad_model_output", "session_limit"] as const)(
+    "is used up after %s",
+    async (code) => {
+      const { runFollowup, user } = await show(fixtures.answer);
+      runFollowup.mockRejectedValue(fail(code));
+      await user.click(run());
+      expect(await screen.findByText(/cannot be run again/)).toBeVisible();
+      expect(screen.queryByRole("button", { name: "Run follow-up" })).not.toBeInTheDocument();
+    },
+  );
+
+  it("is not offered again after a cancelled run", async () => {
+    const { runFollowup, user } = await show(fixtures.answer);
+    runFollowup.mockReturnValue(new Promise(() => {}));
+    await user.click(run());
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(bigNumber()).toBeVisible();
+    expect(screen.getByText(/You cancelled this after it was sent/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Run follow-up" })).not.toBeInTheDocument();
+  });
+});

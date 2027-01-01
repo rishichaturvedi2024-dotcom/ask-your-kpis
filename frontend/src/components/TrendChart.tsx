@@ -1,0 +1,335 @@
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import {
+  direction,
+  formatChange,
+  formatPct,
+  formatTick,
+  formatValue,
+  monthIndex,
+  monthName,
+  monthShort,
+  WORD,
+  type Direction,
+} from "../format";
+import { niceScale, type Scale } from "../scale";
+import type { Facts, PeriodValue } from "../types";
+
+const GUTTER = 58;
+const LEFT = GUTTER + 14;
+const RIGHT = 18;
+const AXIS = 46;
+const LABEL_GAP = 36;
+
+interface Point extends PeriodValue {
+  x: number;
+  y: number;
+}
+
+export function TrendChart({ facts }: { facts: Facts }) {
+  const { trend, unit, metric } = facts;
+  const first = trend[0];
+  if (!first || trend.length < 2) {
+    return (
+      <p className="chart-none">
+        {first
+          ? `The query returned only ${monthName(first.period)}, so there is no trend to draw.`
+          : "The query returned no months, so there is no trend to draw."}
+      </p>
+    );
+  }
+  const scale = niceScale(trend.map((point) => point.value));
+  return (
+    <figure className="chart">
+      <figcaption>
+        <h3>{metric} by month</h3>
+        <span className="small">
+          {scale.low === 0
+            ? "Scale starts at zero"
+            : `Scale starts at ${formatTick(scale.low, unit)}, not zero`}
+        </span>
+      </figcaption>
+      <Plot facts={facts} scale={scale} />
+      <details className="disclosure">
+        <summary>Show the monthly figures</summary>
+        <table className="months">
+          <thead>
+            <tr>
+              <th scope="col">Month</th>
+              <th scope="col">{metric}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {trend.map((point) => (
+              <tr key={point.period}>
+                <th scope="row">{monthName(point.period)}</th>
+                <td>{formatValue(point.value, unit)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </figure>
+  );
+}
+
+function Plot({ facts, scale }: { facts: Facts; scale: Scale }) {
+  const { trend, unit } = facts;
+  const frame = useRef<HTMLDivElement>(null);
+  const width = useWidth(frame);
+  const [active, setActive] = useState<number | null>(null);
+
+  const way = direction(facts.delta, unit);
+  const apart = Math.abs(monthIndex(facts.focus.period) - monthIndex(facts.baseline.period)) > 1;
+  const spans = apart && way !== "flat";
+
+  const height = width < 480 ? 250 : 300;
+  const top = spans ? 62 : 14;
+  const bottom = height - AXIS;
+  const start = monthIndex(trend[0]!.period);
+  const months = monthIndex(trend.at(-1)!.period) - start || 1;
+  const yOf = (value: number) =>
+    bottom - ((value - scale.low) / (scale.high - scale.low)) * (bottom - top);
+  const points: Point[] = trend.map((point) => ({
+    ...point,
+    x: LEFT + ((monthIndex(point.period) - start) / months) * (width - LEFT - RIGHT),
+    y: yOf(point.value),
+  }));
+  const last = points.length - 1;
+  const focus = points.find((point) => point.period === facts.focus.period);
+  const baseline = points.find((point) => point.period === facts.baseline.period);
+  const focusIndex = focus ? points.indexOf(focus) : last;
+  const shown = active === null ? undefined : points[active];
+  const read = points[active ?? focusIndex]!;
+
+  function onPointer(event: PointerEvent<HTMLDivElement>) {
+    const x = event.clientX - event.currentTarget.getBoundingClientRect().left;
+    let best = 0;
+    points.forEach((point, i) => {
+      if (Math.abs(point.x - x) < Math.abs(points[best]!.x - x)) best = i;
+    });
+    setActive(best);
+  }
+
+  function onKeyDown(event: KeyboardEvent) {
+    if (event.key === "Escape") return setActive(null);
+    const from = active ?? focusIndex;
+    const to = {
+      ArrowLeft: from - 1,
+      ArrowDown: from - 1,
+      ArrowRight: from + 1,
+      ArrowUp: from + 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    setActive(Math.min(last, Math.max(0, to)));
+  }
+
+  return (
+    <div className="plot" ref={frame} style={{ height }}>
+      <svg width={width} height={height} aria-hidden="true">
+        {scale.ticks.map((tick) => (
+          <g key={tick}>
+            <path
+              className={tick === scale.low ? "axis" : "gridline"}
+              d={`M${GUTTER} ${yOf(tick)}H${width}`}
+            />
+            <text x={GUTTER - 10} y={yOf(tick) + 5} textAnchor="end">
+              {formatTick(tick, unit)}
+            </text>
+          </g>
+        ))}
+        <MonthLabels points={points} focus={focus} baseline={baseline} y={bottom} />
+        <path
+          className="trend"
+          pathLength={1}
+          d={`M${points.map((point) => `${point.x} ${point.y}`).join("L")}`}
+        />
+        {focus && baseline && way !== "flat" && (
+          <Front
+            way={way}
+            focus={focus}
+            baseline={baseline}
+            points={points}
+            spans={spans}
+            top={top}
+            bottom={bottom}
+            label={`${WORD[way]} ${formatPct(facts.delta_pct, unit) ?? formatChange(facts.delta, unit)}`}
+          />
+        )}
+        {shown && <path className="cursor" d={`M${shown.x} ${top}V${bottom}`} />}
+        {baseline && <circle className="dot-baseline" cx={baseline.x} cy={baseline.y} r={6} />}
+        {focus && <circle className={`dot-${way}`} cx={focus.x} cy={focus.y} r={8} />}
+        {shown && <circle className="dot-active" cx={shown.x} cy={shown.y} r={6} />}
+      </svg>
+      <div
+        className="plot-hit"
+        role="slider"
+        tabIndex={0}
+        aria-label={`${facts.metric} by month. Use the arrow keys to read each month.`}
+        aria-orientation="horizontal"
+        aria-valuemin={1}
+        aria-valuemax={points.length}
+        aria-valuenow={points.indexOf(read) + 1}
+        aria-valuetext={`${monthName(read.period)}: ${formatValue(read.value, unit)}`}
+        onFocus={() => setActive((now) => now ?? focusIndex)}
+        onBlur={() => setActive(null)}
+        onKeyDown={onKeyDown}
+        onPointerMove={onPointer}
+        onPointerDown={onPointer}
+        onPointerLeave={(event) => {
+          // A tap leaves at once, so its value stays up until focus moves on.
+          if (event.pointerType === "mouse") setActive(null);
+        }}
+      />
+      {shown && (
+        <p
+          className="tip"
+          aria-hidden="true"
+          style={{
+            left: Math.min(Math.max(shown.x, 80), width - 80),
+            top: shown.y < 70 ? shown.y + 16 : shown.y - 64,
+          }}
+        >
+          {monthName(shown.period)}
+          <b>{formatValue(shown.value, unit)}</b>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function useWidth(ref: RefObject<HTMLDivElement | null>): number {
+  const [width, setWidth] = useState(760);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setWidth(Math.max(240, Math.floor(entry.contentRect.width)));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
+}
+
+interface MonthLabelsProps {
+  points: Point[];
+  focus: Point | undefined;
+  baseline: Point | undefined;
+  y: number;
+}
+
+/** Labels the compared months first, then the ends, then whatever else fits. */
+function MonthLabels({ points, focus, baseline, y }: MonthLabelsProps) {
+  const placed: Point[] = [];
+  for (const point of [focus, baseline, points[0], points.at(-1), ...points]) {
+    if (!point || placed.includes(point)) continue;
+    const fits = placed.every((other) => Math.abs(other.x - point.x) >= LABEL_GAP);
+    if (fits || point === baseline) placed.push(point);
+  }
+  placed.sort((a, b) => a.x - b.x);
+  const touching = focus && baseline && Math.abs(focus.x - baseline.x) < LABEL_GAP;
+  return placed.map((point, i) => {
+    const year = point.period.slice(0, 4);
+    const marked = point === focus || point === baseline;
+    // On a narrow screen two neighbouring months would touch, so they lean apart.
+    const other = point === focus ? baseline : focus;
+    const lean = touching && marked && other ? Math.sign(point.x - other.x) * 6 : 0;
+    return (
+      <text
+        key={point.period}
+        className={marked ? "month-marked" : undefined}
+        x={point.x + lean}
+        y={y + 20}
+        textAnchor="middle"
+      >
+        {monthShort(point.period)}
+        {year !== placed[i - 1]?.period.slice(0, 4) && (
+          <tspan x={point.x + lean} dy={17}>
+            {year}
+          </tspan>
+        )}
+      </text>
+    );
+  });
+}
+
+interface FrontProps {
+  way: Exclude<Direction, "flat">;
+  focus: Point;
+  baseline: Point;
+  points: Point[];
+  spans: boolean;
+  top: number;
+  bottom: number;
+  label: string;
+}
+
+/** The front line. Triangles point down for a fall and up for a rise. */
+function Front({ way, focus, baseline, points, spans, top, bottom, label }: FrontProps) {
+  const [left, right] = focus.x < baseline.x ? [focus, baseline] : [baseline, focus];
+  const middle = (left.x + right.x) / 2;
+  const labelWidth = label.length * 8.5;
+  const mark = (x: number, y: number) =>
+    way === "down" ? `M${x - 8} ${y - 6}h16l-8 13z` : `M${x - 8} ${y + 6}h16l-8 -13z`;
+
+  if (spans) {
+    // The months are apart, so the front covers the whole stretch and claims no breaking point.
+    const y = 14;
+    const count = Math.max(1, Math.floor((right.x - left.x) / 70));
+    const marks = Array.from({ length: count }, (_, i) =>
+      mark(left.x + ((i + 0.5) * (right.x - left.x)) / count, y),
+    );
+    return (
+      <g className={`front-${way}`} data-testid="front" data-spans="true">
+        <path className="front-line" d={`M${left.x} ${left.y}V${y}H${right.x}V${right.y}`} />
+        <path className="front-marks" d={marks.join("")} />
+        <text
+          className="front-label"
+          x={Math.max(middle, GUTTER + labelWidth / 2)}
+          y={y + 30}
+          textAnchor="middle"
+        >
+          {label}
+        </text>
+      </g>
+    );
+  }
+
+  const crossing = (focus.y + baseline.y) / 2;
+  const marks: string[] = [];
+  for (let y = top + 14; y < bottom - 8; y += 40) {
+    if (Math.abs(y - crossing) > 18) marks.push(mark(middle, y));
+  }
+  // The label sits on the earlier side, at the end of the front with the most room.
+  const onLeft = middle - labelWidth - 16 > GUTTER;
+  const from = onLeft ? middle - labelWidth - 16 : middle + 16;
+  const nearby = [0, 0.25, 0.5, 0.75, 1].map((share) => heightAt(points, from + share * labelWidth));
+  const clearance = (y: number) => Math.min(...nearby.map((other) => Math.abs(other - y)));
+  const atTop = top + 12;
+  const atBottom = bottom - 14;
+  return (
+    <g className={`front-${way}`} data-testid="front">
+      <path className="front-line" d={`M${middle} ${top - 6}V${bottom}`} />
+      <path className="front-marks" d={marks.join("")} />
+      <text
+        className="front-label"
+        x={onLeft ? middle - 16 : middle + 16}
+        y={(clearance(atTop) > clearance(atBottom) ? atTop : atBottom) + 5}
+        textAnchor={onLeft ? "end" : "start"}
+      >
+        {label}
+      </text>
+    </g>
+  );
+}
+
+/** The height of the trend line at any x. */
+function heightAt(points: Point[], x: number): number {
+  const next = points.findIndex((point) => point.x >= x);
+  const b = points[next === -1 ? points.length - 1 : next]!;
+  const a = points[Math.max(0, next - 1)]!;
+  return a.x === b.x ? b.y : a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
+}
