@@ -31,8 +31,8 @@
 ## Phase 5: Verify and ship
 - [x] T016 Hostile SQL and prompt-injection set. Test: `tests/adversarial/`
 - [x] T017 Ten fixed questions against the real model. Test: `tests/adversarial/live_questions.py`, run by hand
-- [ ] T018 Design audit and polish. Test: impeccable detector, screenshots at two widths
-- [ ] T019 [P] README, demo script, ELI5 guide. Test: fresh clone run from the README
+- [x] T018 Design audit and polish. Test: impeccable detector, screenshots at two widths
+- [x] T019 [P] README, demo script, ELI5 guide. Test: fresh clone run from the README
 
 ## Dependencies
 T001 comes before the live checks in T011 and T017. T004 comes before T005 to T008. T010 and T011 come before T008 can run against real data. T009 needs only the contract, so the interface and the backend can be built in parallel.

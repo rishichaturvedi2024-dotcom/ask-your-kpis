@@ -1,6 +1,6 @@
 import type { Direction } from "../format";
 
-/** The direction mark. A word always stands next to it. */
+/** The direction mark. Its shape shows the direction without colour; a word beside it is for screen readers at least. */
 export function Triangle({ way }: { way: Direction }) {
   if (way === "flat") return null;
   return (

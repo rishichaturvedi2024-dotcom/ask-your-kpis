@@ -1,0 +1,454 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2027-01-01T07:06:37.453Z",
+  "title": "Design System: Ask Your KPIs",
+  "extensions": {
+    "colorMeta": {
+      "bulletin-blue": {
+        "role": "primary",
+        "displayName": "Bulletin Blue",
+        "canonical": "#0b3c8c",
+        "tonalRamp": [
+          "#000728",
+          "#00215d",
+          "#0b3c8c",
+          "#2f60b3",
+          "#4f81d8",
+          "#78a8f8",
+          "#aeccfd",
+          "#e6effe"
+        ]
+      },
+      "usual-blue": {
+        "role": "neutral",
+        "displayName": "Usual Blue",
+        "canonical": "#7f9fd0",
+        "tonalRamp": [
+          "#020b1c",
+          "#112645",
+          "#26426d",
+          "#466491",
+          "#6584b4",
+          "#8ca9d6",
+          "#b5ccf0",
+          "#e6effd"
+        ]
+      },
+      "sky": {
+        "role": "neutral",
+        "displayName": "Sky",
+        "canonical": "#dceaf6",
+        "tonalRamp": [
+          "#070c10",
+          "#1f282f",
+          "#39444e",
+          "#59656f",
+          "#788590",
+          "#9ea9b4",
+          "#c2ccd4",
+          "#eaeff3"
+        ]
+      },
+      "sky-deep": {
+        "role": "neutral",
+        "displayName": "Deep Sky",
+        "canonical": "#c3d9ec",
+        "tonalRamp": [
+          "#050c12",
+          "#1a2833",
+          "#324554",
+          "#526676",
+          "#728697",
+          "#97aabb",
+          "#becdda",
+          "#e8f0f6"
+        ]
+      },
+      "isobar": {
+        "role": "neutral",
+        "displayName": "Isobar",
+        "canonical": "#a9c4de",
+        "tonalRamp": [
+          "#040c15",
+          "#172838",
+          "#2e455a",
+          "#4e667d",
+          "#6d869e",
+          "#93abc2",
+          "#bacddf",
+          "#e6f0f9"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#0a1f44",
+        "tonalRamp": [
+          "#030b1b",
+          "#152643",
+          "#2b426a",
+          "#4a638e",
+          "#6984b1",
+          "#90a9d3",
+          "#b7ccee",
+          "#e6effe"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#33496f",
+        "tonalRamp": [
+          "#040b1a",
+          "#162642",
+          "#2c4268",
+          "#4c648b",
+          "#6b84ae",
+          "#91a9d0",
+          "#b9cceb",
+          "#e7effd"
+        ]
+      },
+      "placeholder": {
+        "role": "neutral",
+        "displayName": "Placeholder",
+        "canonical": "#51658a",
+        "tonalRamp": [
+          "#050b19",
+          "#19263f",
+          "#304265",
+          "#4f6388",
+          "#6e84aa",
+          "#94a8cd",
+          "#bbcbe9",
+          "#e6effe"
+        ]
+      },
+      "forecast-yellow": {
+        "role": "secondary",
+        "displayName": "Forecast Yellow",
+        "canonical": "#ffd21f",
+        "tonalRamp": [
+          "#100a00",
+          "#302500",
+          "#514100",
+          "#786100",
+          "#9d800a",
+          "#c9a402",
+          "#e6c867",
+          "#fdeec0"
+        ]
+      },
+      "yellow-press": {
+        "role": "secondary",
+        "displayName": "Pressed Yellow",
+        "canonical": "#f2bd00",
+        "tonalRamp": [
+          "#110a00",
+          "#312401",
+          "#533f02",
+          "#7b5f06",
+          "#a27e02",
+          "#cea10b",
+          "#eac66b",
+          "#ffedc2"
+        ]
+      },
+      "yellow-pale": {
+        "role": "secondary",
+        "displayName": "Pale Yellow",
+        "canonical": "#ffe98a",
+        "tonalRamp": [
+          "#0f0b00",
+          "#2e2601",
+          "#4e4201",
+          "#746203",
+          "#98821a",
+          "#bba855",
+          "#dacb8d",
+          "#f6efd0"
+        ]
+      },
+      "fall-red": {
+        "role": "tertiary",
+        "displayName": "Fall Red",
+        "canonical": "#c8102e",
+        "tonalRamp": [
+          "#200001",
+          "#4f000a",
+          "#800219",
+          "#ba0528",
+          "#e53945",
+          "#fd7978",
+          "#feb5b1",
+          "#ffe8e7"
+        ]
+      },
+      "fall-red-text": {
+        "role": "tertiary",
+        "displayName": "Fall Red for Text",
+        "canonical": "#a80d24",
+        "tonalRamp": [
+          "#200001",
+          "#4f000a",
+          "#810017",
+          "#b4202e",
+          "#db494d",
+          "#fe7876",
+          "#ffb4b0",
+          "#fee9e7"
+        ]
+      },
+      "white": {
+        "role": "neutral",
+        "displayName": "White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#262626",
+          "#424242",
+          "#636363",
+          "#838383",
+          "#a8a8a8",
+          "#cacaca",
+          "#eeeeee"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The answer. Shrinks to fit its column on one line."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Elapsed seconds while loading."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Title of a problem screen."
+      },
+      "prompt": {
+        "displayName": "Prompt",
+        "purpose": "Example questions on the empty screen."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "Product name in the band."
+      },
+      "change": {
+        "displayName": "Change",
+        "purpose": "The line under the number."
+      },
+      "lead": {
+        "displayName": "Lead",
+        "purpose": "First heading of each view."
+      },
+      "question": {
+        "displayName": "Question",
+        "purpose": "Text in the question box."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Everything else."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Button text."
+      },
+      "small": {
+        "displayName": "Small",
+        "purpose": "Notes, sources and limits."
+      },
+      "chart-label": {
+        "displayName": "Chart label",
+        "purpose": "Axis text."
+      },
+      "code": {
+        "displayName": "Code",
+        "purpose": "SQL only."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "line-draw",
+        "value": "700ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The trend line draws once. Off with reduced motion."
+      },
+      {
+        "name": "control-colour",
+        "value": "background-color 150ms ease-out",
+        "purpose": "Hover and press on buttons and arrow tiles. Off with reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "medium",
+        "value": "1080px"
+      },
+      {
+        "name": "narrow",
+        "value": "640px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main action in a view.",
+      "html": "<button type=\"button\" class=\"ds-button\">Run follow-up</button>",
+      "css": ".ds-button { min-height: 48px; padding: 10px 24px; border: 0; border-radius: 6px; background: var(--yellow); color: var(--ink); font-family: \"Overpass\", system-ui, sans-serif; font-size: 1.0625rem; font-weight: 700; line-height: 1.2; cursor: pointer; transition: background-color 150ms ease-out; } .ds-button:hover { background: var(--yellow-pale); } .ds-button:active { background: var(--yellow-press); } .ds-button:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; } @media (prefers-reduced-motion: reduce) { .ds-button { transition: none; } }"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "Cancel and Copy SQL.",
+      "html": "<button type=\"button\" class=\"ds-button-quiet\">Cancel</button>",
+      "css": ".ds-button-quiet { min-height: 48px; padding: 10px 24px; border: 2px solid var(--ink); border-radius: 6px; background: transparent; color: var(--ink); font-family: \"Overpass\", system-ui, sans-serif; font-size: 1.0625rem; font-weight: 700; line-height: 1.2; cursor: pointer; transition: background-color 150ms ease-out; } .ds-button-quiet:hover { background: var(--white); } .ds-button-quiet:active { background: var(--sky-deep); } .ds-button-quiet:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; } @media (prefers-reduced-motion: reduce) { .ds-button-quiet { transition: none; } }"
+    },
+    {
+      "name": "Ask Band",
+      "kind": "input",
+      "refersTo": "question-box",
+      "description": "The question box and its button on the blue band.",
+      "html": "<div class=\"ds-band\"><textarea class=\"ds-question\" rows=\"1\" aria-label=\"Your question about a monthly KPI\" placeholder=\"Ask why a number moved\"></textarea><button type=\"button\" class=\"ds-ask\">Ask</button></div>",
+      "css": ".ds-band { display: flex; align-items: stretch; gap: 12px; padding: 24px; background: var(--deep); } .ds-question { box-sizing: border-box; flex: 1; min-width: 0; margin: 0; padding: 16px 20px; border: 0; border-radius: 6px; background: var(--white); color: var(--ink); caret-color: var(--deep); font-family: \"Overpass\", system-ui, sans-serif; font-size: 1.375rem; line-height: 1.4; resize: none; } .ds-question::placeholder { color: #51658a; opacity: 1; } .ds-ask { min-height: 48px; padding: 10px 36px; border: 0; border-radius: 6px; background: var(--yellow); color: var(--ink); font-family: \"Overpass\", system-ui, sans-serif; font-size: 1.125rem; font-weight: 700; line-height: 1.2; cursor: pointer; transition: background-color 150ms ease-out; } .ds-ask:hover { background: var(--yellow-pale); } .ds-ask:active { background: var(--yellow-press); } .ds-question:focus-visible, .ds-ask:focus-visible { outline: 3px solid var(--white); outline-offset: 3px; }"
+    },
+    {
+      "name": "Example Question",
+      "kind": "nav",
+      "refersTo": "arrow-tile",
+      "description": "A full-width row that fills the box and asks.",
+      "html": "<button type=\"button\" class=\"ds-example\"><span>Why did revenue drop in March?</span><svg class=\"ds-arrow\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 12h15M13 5.5 19.5 12 13 18.5\"/></svg></button>",
+      "css": ".ds-example { display: flex; justify-content: space-between; align-items: center; gap: 20px; width: 100%; min-height: 48px; padding: 20px 0; border: solid var(--line); border-width: 1px 0; background: transparent; color: var(--ink); font-family: \"Overpass\", system-ui, sans-serif; font-size: 1.75rem; font-weight: 700; line-height: 1.25; text-align: left; cursor: pointer; } .ds-arrow { box-sizing: border-box; flex: none; width: 48px; height: 48px; padding: 11px; border-radius: 6px; background: var(--yellow); fill: none; stroke: var(--ink); stroke-width: 2.5; transition: background-color 150ms ease-out; } .ds-example:hover span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; } .ds-example:hover .ds-arrow { background: var(--yellow-pale); } .ds-example:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 6px; }"
+    },
+    {
+      "name": "Hypothesis Frame",
+      "kind": "card",
+      "refersTo": "hypothesis-frame",
+      "description": "Frames every guess. The text stays on white.",
+      "html": "<section class=\"ds-guess\"><div><h2>Hypothesis, not a measurement</h2><p>Most of the fall may come from West, where revenue fell by 42.9%.</p><p class=\"ds-confidence\">Medium confidence: it fits the figures, but nothing here proves it.</p><p class=\"ds-note\">Written by a model.</p></div></section>",
+      "css": ".ds-guess { padding: 12px; border-radius: 8px; background: repeating-linear-gradient(135deg, var(--yellow) 0 10px, var(--yellow-pale) 10px 20px); forced-color-adjust: none; font-family: \"Overpass\", system-ui, sans-serif; font-size: 1.0625rem; line-height: 1.45; } .ds-guess > div { padding: 16px 20px; border-radius: 4px; background: var(--white); color: var(--ink); } .ds-guess h2 { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.3; } .ds-guess p { margin: 6px 0 0; } .ds-guess .ds-confidence { margin-top: 12px; font-weight: 700; } .ds-guess .ds-note { font-size: 0.9375rem; color: var(--ink-soft); }"
+    },
+    {
+      "name": "Number and Change",
+      "kind": "custom",
+      "description": "The answer, then its change in words.",
+      "html": "<div class=\"ds-answer\"><p class=\"ds-number\">$863,884</p><p class=\"ds-change\"><svg class=\"ds-tri ds-tri-down\" viewBox=\"0 0 12 10\" aria-hidden=\"true\"><path d=\"M0 0h12L6 10z\"/></svg><b>Down $143,180 (14.2%)</b> against $1,007,064 in February 2026</p></div>",
+      "css": ".ds-answer { container-type: inline-size; color: var(--ink); font-family: \"Overpass\", system-ui, sans-serif; font-variant-numeric: tabular-nums; } .ds-number { margin: 0; font-size: clamp(2.5rem, calc(100cqi / (8 * 0.62)), 6.5rem); font-weight: 900; line-height: 1.1; letter-spacing: -0.03em; } .ds-change { margin: 0; font-size: 1.5rem; line-height: 1.3; } .ds-change b { color: var(--fall-text); } .ds-tri { width: 0.72em; height: 0.6em; margin-right: 0.35em; fill: var(--deep); } .ds-tri-down { fill: var(--fall); }"
+    },
+    {
+      "name": "Front Line",
+      "kind": "custom",
+      "description": "Stands between the baseline month and the focus month when there is a change.",
+      "html": "<svg class=\"ds-front\" viewBox=\"0 0 320 200\" role=\"img\" aria-label=\"Down 14.2%\"><path class=\"ds-trend\" d=\"M10 60L90 40L180 80L260 160\"/><path class=\"ds-front-line\" d=\"M220 10V190\"/><path class=\"ds-front-marks\" d=\"M212 21.6h16l-8 12.8zM212 61.6h16l-8 12.8zM212 141.6h16l-8 12.8z\"/><text x=\"204\" y=\"28\" text-anchor=\"end\">Down 14.2%</text><circle class=\"ds-baseline\" cx=\"180\" cy=\"80\" r=\"6\"/><circle class=\"ds-focus\" cx=\"260\" cy=\"160\" r=\"8\"/></svg>",
+      "css": ".ds-front { display: block; width: 100%; max-width: 480px; background: var(--sky); } .ds-trend { fill: none; stroke: var(--deep); stroke-width: 5; stroke-linejoin: round; } .ds-front-line { fill: none; stroke: var(--fall); stroke-width: 3; } .ds-front-marks, .ds-focus { fill: var(--fall); } .ds-baseline { fill: var(--sky); stroke: var(--deep); stroke-width: 3; } .ds-front text { fill: var(--ink); font-family: \"Overpass\", system-ui, sans-serif; font-size: 1rem; font-weight: 700; stroke: var(--sky); stroke-width: 5px; paint-order: stroke; }"
+    },
+    {
+      "name": "Region Rows",
+      "kind": "custom",
+      "refersTo": "region-bar",
+      "description": "Regions ranked by size of move, on one scale.",
+      "html": "<ul class=\"ds-regions\"><li><span>West</span><span class=\"ds-bar\"><span class=\"ds-bar-down\" style=\"width:100%\"></span></span><b><svg class=\"ds-tri ds-tri-down\" viewBox=\"0 0 12 10\" aria-hidden=\"true\"><path d=\"M0 0h12L6 10z\"/></svg><span class=\"ds-sr\">Down </span>$142,310</b><span>42.9%</span></li><li><span>East</span><span class=\"ds-bar\"><span style=\"width:1.5%\"></span></span><b><svg class=\"ds-tri ds-tri-up\" viewBox=\"0 0 12 10\" aria-hidden=\"true\"><path d=\"M0 10h12L6 0z\"/></svg><span class=\"ds-sr\">Up </span>$2,111</b><span>1.0%</span></li></ul>",
+      "css": ".ds-regions { display: grid; grid-template-columns: auto minmax(40px, 1fr) auto auto; column-gap: 14px; margin: 0; padding: 0; list-style: none; color: var(--ink); font-family: \"Overpass\", system-ui, sans-serif; font-size: 1.0625rem; font-variant-numeric: tabular-nums; } .ds-regions li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 39px; border-top: 1px solid var(--line); } .ds-regions b, .ds-regions li > :last-child { text-align: right; white-space: nowrap; } .ds-bar > span { display: block; min-width: 3px; height: 16px; border-radius: 2px; background: var(--deep); forced-color-adjust: none; } .ds-bar > .ds-bar-down { background: var(--fall); } .ds-tri { width: 0.72em; height: 0.6em; margin-right: 0.35em; fill: var(--deep); } .ds-tri-down { fill: var(--fall); } .ds-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }"
+    },
+    {
+      "name": "SQL Disclosure",
+      "kind": "custom",
+      "refersTo": "sql-block",
+      "description": "The working behind an answer, one step away.",
+      "html": "<details class=\"ds-disclosure\" open><summary>Show the SQL behind this answer</summary><pre tabindex=\"0\" aria-label=\"SQL query\"><code>SELECT region, SUM(revenue)\nFROM kpi_monthly\nGROUP BY region</code></pre></details>",
+      "css": ".ds-disclosure { color: var(--ink); font-family: \"Overpass\", system-ui, sans-serif; font-size: 1.0625rem; } .ds-disclosure summary { display: flex; align-items: center; gap: 10px; width: fit-content; padding-block: 10px; list-style: none; font-weight: 600; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; } .ds-disclosure summary::-webkit-details-marker { display: none; } .ds-disclosure summary::before { content: \"\"; flex: none; width: 9px; height: 9px; margin-inline: 1px 2px; border: solid currentColor; border-width: 0 2.5px 2.5px 0; transform: rotate(-45deg); } .ds-disclosure[open] > summary::before { transform: translateY(-2px) rotate(45deg); } .ds-disclosure summary:hover { text-decoration-thickness: 2px; } .ds-disclosure summary:focus-visible, .ds-disclosure pre:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 6px; } .ds-disclosure pre { max-height: 24rem; margin: 8px 0 0; padding: 14px 16px; overflow: auto; border-radius: 6px; background: var(--white); font-family: \"Overpass Mono\", ui-monospace, Consolas, monospace; font-size: 0.9375rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; } .ds-disclosure code { font: inherit; }"
+    },
+    {
+      "name": "Notice",
+      "kind": "card",
+      "refersTo": "notice",
+      "description": "A service is down or a follow-up failed.",
+      "html": "<p class=\"ds-notice\">The model is not responding, so questions will fail for now.</p>",
+      "css": ".ds-notice { margin: 0; padding: 14px 18px; border: 2px solid var(--ink); border-radius: 6px; background: var(--white); color: var(--ink); font-family: \"Overpass\", system-ui, sans-serif; font-size: 1.0625rem; line-height: 1.45; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Weather Bulletin",
+    "overview": "A weather bulletin separates what was measured from what is forecast. This screen does the same. Measured figures are solid. A hypothesis sits inside a striped yellow frame. The reader can tell them apart before reading a word.\n\nThe screen has a deep blue band on top and a pale sky ground below. Colour is flat, like a printed map. The type is Overpass, with very heavy figures. One number is far larger than everything else. There are no shadows, no photos and no decoration.\n\nThe mood is calm and direct. The screen must work on a shared display in a lit room. It is not a white dashboard, and it is not a chat.",
+    "keyCharacteristics": [
+      "One blue band, one pale ground, flat colour.",
+      "One very large number, then its change in words.",
+      "Solid for measured, striped for hypothesis.",
+      "Triangles for direction: down for a fall, up for a rise.",
+      "Thin rules between rows instead of cards.",
+      "Yellow for actions and for the hypothesis."
+    ],
+    "rules": [
+      {
+        "name": "The Solid and Striped Rule",
+        "body": "Solid means measured. Striped means hypothesis. Nothing else may use the stripe, except the key that explains it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Jobs of Yellow Rule",
+        "body": "On the page, yellow marks a main action or the hypothesis. It never marks a rise, a warning or a measured figure. Selected text in the band and the favicon also use it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Red Means Fall Rule",
+        "body": "Red marks a fall and nothing else. Errors use ink and white. Red describes direction, not good or bad: a rise in churned customers is blue.",
+        "section": "colors"
+      },
+      {
+        "name": "The Never Colour Alone Rule",
+        "body": "Every rise or fall has a triangle as well as a colour. Screen readers get the word \"Up\" or \"Down\".",
+        "section": "colors"
+      },
+      {
+        "name": "The One Big Number Rule",
+        "body": "One view has at most one figure in weight 900 above 3rem. If no number was calculated, none is shown.",
+        "section": "typography"
+      },
+      {
+        "name": "The Sentence Case Rule",
+        "body": "Headings, buttons and labels use sentence case. No text is set in capitals for style.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Map Rule",
+        "body": "Separate things with flat colour, a thin rule or space. Never use a shadow or a blur. The only gradient is the hard-edged hypothesis stripe.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do put the number first, then the change in words, then the chart.",
+      "Do frame every hypothesis with the stripe and keep its text on white.",
+      "Do pair each rise or fall colour with a triangle, and give screen readers the word.",
+      "Do use #a80d24 for red text and #c8102e for red shapes.",
+      "Do say where a chart scale starts, above all when it does not start at zero.",
+      "Do keep every press target at least 44px high.",
+      "Do use `tabular-nums` for all figures.",
+      "Do keep the stripe, bars and key colours in forced-colours mode (`forced-color-adjust: none`)."
+    ],
+    "donts": [
+      "Don't use the stripe for anything but a hypothesis or its key.",
+      "Don't use red for errors, warnings or delete actions.",
+      "Don't use yellow for a measured figure or a rise.",
+      "Don't use a solid triangle for menus, disclosure or play. It means a rise or a fall.",
+      "Don't add shadows, blurs or soft gradients.",
+      "Don't put sections in cards. White panels are for input, hypothesis, SQL and notices.",
+      "Don't draw a front line when nothing changed.",
+      "Don't show a fake progress percentage while waiting."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "072adce1d2ac8939835d58a8d8f90233008b738ef188658668af18a6fc72dc46"
+  }
+}
