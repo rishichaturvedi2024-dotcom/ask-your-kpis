@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any, Protocol
+from typing import Any
 
 import pymysql
 from pymysql.cursors import DictCursor
@@ -43,17 +43,6 @@ _SERVER_TROUBLE = frozenset(
     {1037, 1040, 1041, 1042, 1043, 1044, 1045, 1049, 1053, 1129, 1130, 1142, 1143, 1146, 1203}
     | {1205, 1213, 1226, 1290, 1317, 1792, 1862, 3024, 4031}
 )
-
-
-class Database(Protocol):
-    def run_query(self, sql: str) -> list[dict[str, Any]]:
-        """Run SQL that sql_guard returned."""
-
-    def fetch_measures(self, first: str, last: str, region: str | None) -> list[dict[str, Any]]:
-        """Every measure from `first` to `last`: one row per month and region, with a `period`."""
-
-    def months_covered(self) -> tuple[str, str] | None:
-        """First and last month held, or None when the table is empty."""
 
 
 class MySqlDatabase:

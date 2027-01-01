@@ -1,0 +1,12 @@
+# What the online demo loads, at the versions in uv.lock. No model and no MySQL library.
+annotated-doc==0.0.7
+annotated-types==0.9.0
+anyio==4.17.0
+fastapi==0.170.9
+idna==3.22
+pydantic==2.14.4
+pydantic-core==2.50.5
+sqlglot==30.41.0
+starlette==1.11.2
+typing-extensions==4.16.0
+typing-inspection==0.4.5

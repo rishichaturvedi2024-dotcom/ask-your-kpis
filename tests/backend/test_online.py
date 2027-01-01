@@ -1,6 +1,11 @@
 """The online demo over HTTP: open to anyone, free to answer, and quiet about what was asked."""
 
+import json
 import logging
+import re
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -8,6 +13,8 @@ from fastapi.testclient import TestClient
 from backend.online import app
 from backend.web import MAX_BODY, SECURITY_HEADERS
 
+ROOT = Path(__file__).parents[2]
+DEPLOY = ROOT / "deploy" / "vercel"
 QUESTION = "Why did revenue drop in March?"
 
 
@@ -79,3 +86,32 @@ def test_a_question_is_never_logged(client, caplog):
 def test_nothing_else_is_served(client):
     for path in ("/docs", "/openapi.json", "/.env", "/backend/online.py", "/..%2f.env"):
         assert client.get(path).status_code == 404
+
+
+def test_it_starts_with_only_the_packages_the_host_installs():
+    """No model library, no MySQL driver, no .env reader, and none of the files build.sh drops."""
+    dropped = re.findall(r"\b((?:backend|db)/\w+)\.py", (DEPLOY / "build.sh").read_text())
+    assert len(dropped) == 7
+    blocked = [name.replace("/", ".") for name in dropped]
+    blocked += ["openai", "pymysql", "cryptography", "pydantic_settings", "dotenv", "uvicorn"]
+    script = (
+        f"import sys; sys.modules.update(dict.fromkeys({blocked})); import backend.online;"
+        f"print(backend.online.build_service().ask({QUESTION!r}, 's').facts.focus.value)"
+    )
+    done = subprocess.run(  # noqa: S603 - our own interpreter and script
+        [sys.executable, "-c", script], cwd=ROOT, capture_output=True, text=True, timeout=60
+    )
+    assert done.stdout.strip() == "863884.29", done.stderr
+
+
+def test_the_host_installs_the_versions_these_tests_ran_with():
+    lock = (ROOT / "uv.lock").read_text(encoding="utf-8")
+    lines = (DEPLOY / "requirements.txt").read_text().splitlines()
+    for name, _, version in (line.partition("==") for line in lines if line[0] != "#"):
+        assert f'name = "{name}"\nversion = "{version}"' in lock
+
+
+def test_the_host_sends_the_same_security_headers():
+    rules = json.loads((DEPLOY / "vercel.json").read_text())["headers"]
+    assert [rule["source"] for rule in rules] == ["/(.*)"]
+    assert {each["key"]: each["value"] for each in rules[0]["headers"]} == SECURITY_HEADERS

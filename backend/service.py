@@ -20,7 +20,6 @@ from backend.contracts import (
     Usage,
     Writer,
 )
-from backend.database import Database
 from backend.display import describe
 from backend.errors import AppError, Rejected
 from backend.facts import build_facts, months_returned
@@ -33,9 +32,9 @@ from backend.hypothesis import (
     plain_text,
 )
 from backend.intent import Asked, month_name, read_question, write_question
-from backend.llm import BadModelOutput, LLMClient
 from backend.memory import Followups, PendingFollowups, SessionCounter
 from backend.metric import Metric
+from backend.ports import BadModelOutput, Database, LLMClient
 from backend.refusals import denies_what_it_holds, is_a_plain_refusal
 from backend.sql_guard import check_shape, check_sql
 

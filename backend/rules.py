@@ -21,7 +21,6 @@ from backend.intent import (
     without_months,
     write_question,
 )
-from backend.llm import ModelStatus
 from backend.memory import Pending
 from backend.metric import (
     KNOWN_RATIOS,
@@ -31,6 +30,7 @@ from backend.metric import (
     without_measure_names,
 )
 from backend.periods import with_plain_months
+from backend.ports import ModelStatus
 from backend.spelling import respelled
 from backend.sql_guard import check_sql
 
