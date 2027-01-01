@@ -54,7 +54,7 @@ _CAUSES: dict[str, dict[str, int]] = {
     "New customers": {"Marketing spend": 1},
     "Active customers": {"New customers": 1, "Churned customers": -1},
     "Churned customers": {"Active customers": 1},
-    "Marketing spend": {"New customers": 1},
+    "Marketing spend": {"New customers": 0},  # moves because of it, so never its cause
     "Refunds": {"Orders": 1, "Revenue": 1},
     "Average order value": {"Revenue": 1, "Orders": -1},
     "Churn rate": {"Churned customers": 1, "Active customers": -1},
@@ -104,6 +104,8 @@ _KNOWN = frozenset(
     time leave leaves leaving left quit quitting cancel canceled cancelled cancelling canceling
     walk walked walking stop stopped stopping buying ordering active currently purchase purchases
     transaction transactions ad ads advert adverts campaign campaigns promotion promotions budget
+    after dear says terrible sell sells selling booked booking colleague colleagues finance cfo ceo
+    relative stack stacks e g ie
     spending spend spent takings income earnings earn earned earning bringing basket handle handled
     held holding really aov cac feeling away buy bought quiet quieter
     summary surprised sure take taken takes taking tank tanked tell thought told took total totals
@@ -113,6 +115,7 @@ _KNOWN = frozenset(
 # Read only in "which region changed the most". "The best month" is another question.
 _MOST = frozenset("most least biggest largest smallest highest lowest fewest greatest".split())
 _QUESTION = re.compile(r"<question>(.*?)</question>", re.DOTALL)
+_HINTED_REGION = re.compile(rf"region is ({'|'.join(REGIONS)})\b")
 _WORD = re.compile(r"[^\W\d_]+")
 _REGION = re.compile(rf"\b(?:{'|'.join(REGIONS)})(?:ern)?\b", re.IGNORECASE)
 _YEAR = re.compile(r"(?<![\d$.,])(?:20\d\d|'\d\d)(?![\d,]|\.\d)")
@@ -191,15 +194,18 @@ class RulesModel:
     def complete_json(
         self, system: str, user: str, schema: type[T], max_tokens: int
     ) -> tuple[T, Usage]:
-        question = json.loads(_QUESTION.search(user)[1])
+        found = _QUESTION.search(user)
+        question = json.loads(found[1])
         if schema is SqlPlan:
-            return self._plan(question), Usage()
+            # The service read the region from every sentence, and passes on the one that asks.
+            region = _HINTED_REGION.search(user, found.end())
+            return self._plan(question, region and region[1]), Usage()
         return _explain(question, user.partition("\nFACTS\n")[2], self._months), Usage()
 
     def status(self) -> ModelStatus:
         return "ok"
 
-    def _plan(self, question: str) -> SqlPlan:
+    def _plan(self, question: str, region: str | None) -> SqlPlan:
         word = strange_word(question)
         if word:
             return _refuse(
@@ -215,7 +221,7 @@ class RulesModel:
         if len({frozenset(pair) for pair in asked.pairs}) > 1:
             return _refuse(TWO_WAYS)
         focus, baseline = max(asked.pairs)
-        return write_plan(metric, asked.region, focus, baseline)
+        return write_plan(metric, region or asked.region, focus, baseline)
 
 
 # The hypothesis, from the FACTS lines that service.describe writes
@@ -254,21 +260,34 @@ def _explain(question: str, facts: str, months: Months) -> HypothesisDraft:
         and here
         and (move["way"] == here) == (sign == 1)
     ]
-    cause = max(fitting, key=lambda move: float((move["pct"] or "0%")[:-1].replace(",", "")),
-                default=None)  # fmt: skip
+    cause = max(fitting, key=_percent, default=None)
+    own_size = _percent(top or metric)
+    if cause and _percent(cause) * 5 < own_size:
+        cause = None  # a 1% move does not explain a 15% one
 
     text = ""
     if top and here:
         size = f" by {top['pct']}" if top["pct"] else ""
         lead = "Most of the change may come from" if most else "The largest move was in"
         text = f"{lead} {place}, where {label.lower()} {here}{size}. "
-    if cause and cause["pct"]:
+    both = _both_halves(METRICS[label], moves)
+    if here and both:
+        one, other = both
+        text += (
+            f"{one['name']} {there} {one['way']} by {one['pct']}, while {other['name'].lower()} "
+            f"{other['way']} by {other['pct']}. The difference could be part of the reason."
+        )
+        cause = one
+    elif cause and cause["pct"]:
         text += (
             f"{cause['name']} {there} {cause['way']} by {cause['pct']}, which could be part of "
             "the reason."
         )
     else:
-        text += "No other measure stands out, so this may be a normal change between months."
+        text += (
+            "No other measure checked here moved in a way that fits, so this may be a normal "
+            "change or have a cause outside the table."
+        )
     region = None if place == "all regions" else place
     focus, baseline = _months_of(question, months)
     ask = cause["name"] if cause else next(iter(causes))
@@ -277,6 +296,19 @@ def _explain(question: str, facts: str, months: Months) -> HypothesisDraft:
         confidence="medium" if cause else "low",
         followup_question=write_question(ask, region, focus, baseline),
     )
+
+
+def _percent(move: re.Match[str]) -> float:
+    return float((move["pct"] or "0%")[:-1].replace(",", ""))
+
+
+def _both_halves(metric: Metric, moves: list[re.Match[str]]) -> list[re.Match[str]] | None:
+    """Both measures of a ratio when they moved the same way: then only the gap between counts."""
+    names = [MEASURES[column][0] for column in (metric.column, metric.per) if column]
+    halves = [move for name in names for move in moves if move["name"] == name and move["pct"]]
+    if len(halves) != 2 or halves[0]["way"] != halves[1]["way"]:
+        return None
+    return halves if _percent(halves[0]) != _percent(halves[1]) else None
 
 
 def _months_of(question: str, months: Months) -> Months:

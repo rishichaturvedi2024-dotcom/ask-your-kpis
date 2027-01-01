@@ -61,11 +61,11 @@ Health { db: "ok" | "down", model: "ok" | "down" | "not_configured",
 ## Errors
 Body: `{ code, message, question }`. `message` is ready to show and holds no internal detail. `question` is null when it is not known.
 
-An unexpected server error is sent as `bad_model_output`. An unknown address, a wrong method or a host name other than localhost is sent as `invalid_question` with its own HTTP status.
+An unexpected server error is sent as `bad_model_output`. An unknown address, a wrong method or a host name other than localhost (not checked in the online copy) is sent as `invalid_question` with its own HTTP status.
 
 | code | HTTP | When |
 |---|---|---|
-| invalid_question | 422 | Empty or over 500 characters |
+| invalid_question | 422 | Empty or over 500 characters. A body over 16,000 bytes gets 413 |
 | unsafe_sql | 422 | The guard refused the query twice |
 | bad_model_output | 502 | Invalid output twice |
 | model_down | 503 | Cannot reach the model, or it timed out |

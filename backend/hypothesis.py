@@ -22,12 +22,14 @@ from backend.claims import (
     Scope,
     check_comparisons,
     check_directions,
+    check_pairs,
     check_regions,
+    check_wording,
     lines_of,
     share_of_move,
     tokens,
 )
-from backend.contracts import REGIONS, Facts, Movement, PeriodValue, Unit
+from backend.contracts import Facts, Movement, PeriodValue, Unit
 
 MONTHS = (
     "January", "February", "March", "April", "May", "June",
@@ -98,27 +100,7 @@ _AFTER = re.compile(
 )
 _CLAUSE = re.compile(r"[.;:,](?!\d)|\b(?:and|while|but|as|with|when|after|because|which)\b", re.I)
 
-# For check_moves, which reads only plain statements such as "orders in West fell by 42.9%".
-_REGION = rf"(?:{'|'.join(REGIONS)})"
-# A sentence with one of these may deny or doubt the move, or be about another place or time.
-_UNCLEAR = re.compile(
-    r"n't\b|\b(?:not|no|never|nor|neither|cannot|without|rather|instead|if|unless|whether|would"
-    r"|should|had|expected|question|premise|unlikely|supposedly|assum\w+|believe\w*|claim\w*"
-    r"|others?|elsewhere|rest|outside|except|excluding|apart|aside|besides|remaining|everywhere"
-    r"|regions|(?:north|south|east|west)ern|unlike|respectively|usually|normally|often|typically"
-    r"|historically|years?|quarters?|months|weeks?|during|holidays?|earlier|previous(?:ly)?|prior"
-    r"|past|last|first|since|until|before|after|later|next|then|recent(?:ly)?|ago)\b"
-    rf"|\b{_REGION}(?: region)?(?:,|,? (?:and|or|&)) (?:in )?(?:the )?{_REGION}\b",
-    re.IGNORECASE,
-)
-
-
 _SENTENCE = re.compile(r"(?<=[.!?])\s+")
-_MOST = re.compile(
-    r"\b(?:most|the majority|the bulk) of (?:the|this|that|its)\b"
-    r"|\b(?:mostly|mainly|largely|primarily|chiefly)\b",
-    re.IGNORECASE,
-)
 
 
 def check_numbers(text: str, facts: Facts, periods: Iterable[str] = ()) -> str | None:
@@ -153,13 +135,16 @@ _HARMLESS = re.compile(
 
 # Lower case only, so the month of May does not count as caution.
 _CAUTION = re.compile(
-    r"\b(?:(?<!in )may(?! \d)|might|could|[Pp]ossibly|[Pp]erhaps|likely|suggest(?:s|ing)?)\b"
+    r"\b(?:(?<!in )may(?! \d)|might|could|[Pp]ossibly|[Pp]erhaps|[Pp]robably|possible|likely"
+    r"|suggest(?:s|ing)?|appears?|seems?)\b"
 )
 
 
 _CAUSE = re.compile(
     r"\b(?:caus(?:ed|es)|because|due to|led to|leads to|drove|driven by|resulted in|thanks to"
-    r"|inevitable|(?:as a|the) result of|stem(?:s|med) from|explain(?:s|ed)|triggered|meant"
+    r"|inevitable|(?:is|was) why|responsible for|always means?|made (?:fewer|more|people|customers)"
+    r"|kept (?:customers|orders|sales|revenue|people)|(?:as a|the) result of"
+    r"|stem(?:s|med) from|explain(?:s|ed)|triggered|meant"
     r"|(?:is|was|are|were) (?:the|a) (?:\w+ )?(?:reason|cause|driver)|to blame|cost us"
     r"|contributed to|helped|hurt|affected|influenced|impacted|(?:pulled|pushed|dragged|brought)"
     r"(?: \w+){1,3} (?:up|down)"
@@ -168,13 +153,26 @@ _CAUSE = re.compile(
     re.IGNORECASE,
 )
 _CERTAIN = re.compile(
-    r"\b(?:clearly|certainly|definitely|obviously|undoubtedly|surely|(?:without a|no) doubt)\b",
+    r"\b(?:clearly|certainly|definitely|obviously|undoubtedly|surely|always"
+    r"|(?:without a|no) doubt)\b",
     re.I,
 )
 # The prompt asks for none of these, and nothing here could check them.
 _OUTSIDE = re.compile(
     r"\b(?:competit(?:ors?|ion)|weather|outages?|websites?|campaigns?|price increases?"
-    r"|conversion rates?|satisfaction|inflation|economy|strikes?)\b",
+    r"|conversion rates?|satisfaction|inflation|economy|strikes?|rivals?|easter|christmas"
+    r"|holidays?|stock|suppl(?:y|ier|iers)|deliver(?:y|ies)|new (?:shops?|stores?|products?))\b",
+    re.IGNORECASE,
+)
+_ADVICE = re.compile(
+    r"\b(?:you|we|they|the (?:company|team|business)) (?:should|must|need to|ought to)\b"
+    r"|\b(?:consider|recommend\w*|it would be (?:wise|best|good))\b",
+    re.IGNORECASE,
+)
+# "And this may continue" hedges the future, not the cause.
+_GOES_ON_HEDGE = re.compile(
+    r"\b(?:this|it|that|which|they|and)(?: trend| fall| drop| rise)? (?:may|might|could)"
+    r"(?: well)? (?:also )?(?:continue|last|persist|go on|happen again|repeat|not last)\b",
     re.IGNORECASE,
 )
 
@@ -190,6 +188,12 @@ def check_caution(text: str) -> str | None:
     """Return why the text is refused when it states facts or a cause instead of a guess."""
     if _ADDRESS.search(text) or any(unicodedata.category(char)[0] == "M" for char in text):
         return "write plain sentences, without links or special marks"
+    if re.search(r"[<>*_`\[\]{}|#]", text):
+        return "write plain sentences, without any formatting"
+    found = _ADVICE.search(text)
+    if found:
+        return "suggest a possible reason only; give no advice"
+    text = _GOES_ON_HEDGE.sub(" ", text)
     sentences = _SENTENCE.split(text.strip())
     if len(sentences) > 2:
         return "it must be at most two sentences"
@@ -217,7 +221,9 @@ def check_moves(text: str, facts: Facts) -> str | None:
     if _other_month(text, compared):
         return "it names a month that is not compared; the facts hold moves for two months only"
     return (
-        check_directions(text, facts)
+        check_wording(text, facts)
+        or check_pairs(text, facts)
+        or check_directions(text, facts)
         or _check_places(text, facts, compared)
         or check_regions(text, facts)
         or check_comparisons(text, facts)
@@ -280,6 +286,10 @@ def _check_places(text: str, facts: Facts, compared: tuple[str, str]) -> str | N
 def _kind(text: str, match: re.Match[str], last: bool | None) -> bool | None:
     """True for the size of a change, False for a level, None when the words do not say."""
     before, after = text[: match.start()], text[match.end() :]
+    if re.search(rf"\b(?:extra|additional|another|further) {_ABOUT}$", before, re.I):
+        return True
+    if re.match(rf"\s*(?:extra|additional|more|fewer) {NAMED}", after):
+        return True
     if _THEN_MOVED.match(after) or _MOVED_BY.search(before) or _LOST.search(before):
         return True
     if re.search(rf"\b(?:{MOVE}|\w+ing) at $", before, re.I):
@@ -395,7 +405,20 @@ _OTHER_TIME = re.compile(
     r"\b(?:in a row|consecutive|(?:second|third|fourth) month|for (?:\w+ )?(?:months|years)"
     r"|(?:every|each) month|(?:down|up)ward trend|long[- ]term|this year|all year|(?:last|previous)"
     rf" (?:year|{MONTH_NAME})|(?:lowest|highest|weakest|strongest|record)(?: \w+)? (?:level )?(?:in"
-    r"|since|ever|for)|began in|started in|a year (?:ago|earlier|before))\b",
+    r"|since|ever|for)|began in|started in|a year (?:ago|earlier|before)|past year|annual(?:ly)?"
+    r"|year[- ](?:on|over)[- ]year|yearly)\b",
+    re.I,
+)
+_MONTHLY = re.compile(
+    r"\b(?:month[- ](?:on|over)[- ]month|(?:on|from|than|since) the (?:month before|previous month)"
+    r"|(?:a|one) (?:single )?month|(?:last|previous|prior) month|monthly (?:change|rise|fall|drop"
+    r"|increase|decline))\b",
+    re.I,
+)
+_TREND = re.compile(
+    r"\b(?:steadily|gradually|continu(?:ed|es|ing) to|keeps? (?:falling|rising|growing)"
+    r"|(?:all|every|each) year|for (?:a|the past|the last|over a) (?:year|month)|over time"
+    r"|in a row|consecutive|(?:down|up)ward trend|long[- ]term)\b",
     re.I,
 )
 
@@ -403,6 +426,9 @@ _OTHER_TIME = re.compile(
 def _other_time(text: str, compared: tuple[str, str]) -> str | None:
     """Why a claim about other months, or about the two months swapped, is refused."""
     year_apart = compared[0][5:] == compared[1][5:]
+    found = _TREND.search(text) or (_MONTHLY.search(text) if year_apart else None)
+    if found:
+        return f'"{found.group()}" is not what the facts compare; they hold two months only'
     found = _OTHER_TIME.search(text)
     if found and not (year_apart and re.search("year", found.group(), re.I)):
         return f'"{found.group()}" is about other months; the facts compare two months only'

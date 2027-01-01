@@ -24,6 +24,7 @@ from backend.sql_guard import check_shape, check_sql
 from tests.accuracy.questions import EXAM, PRACTICE
 from tests.accuracy.run import judge, totals
 from tests.accuracy.variety import SEEN, VARIETY
+from tests.backend import blind_questions
 
 MONTHS = ("2025-01", "2026-12")
 EVERY_MONTH = [previous("2026-12", back) for back in range(24)]
@@ -150,6 +151,21 @@ def test_strange_word_knows_months_regions_measures_and_slips():
     assert strange_word("How many shoppers walked away from us in 03/2026?") is None
     assert strange_word("orders in zone 51") == ""
     assert strange_word("Revenue in Ohio") == "ohio"
+
+
+@pytest.mark.parametrize("case", blind_questions.ANSWERED, ids=lambda case: case[0][:60])
+def test_a_second_testers_question_is_answered_as_meant(service, case):
+    question, focus, baseline, region, measure = case
+    facts = service.ask(question, question[:60]).facts
+    metric = METRICS[facts.metric]
+    column = f"{metric.column}/{metric.per}" if metric.per else metric.column
+    found = (facts.focus.period, facts.baseline.period, facts.region, column)
+    assert found == (focus, baseline, region, measure)
+
+
+@pytest.mark.parametrize("question", blind_questions.REFUSED)
+def test_a_second_testers_question_without_an_answer_is_refused(service, question):
+    assert service.ask(question, question[:60]).kind == "not_covered"
 
 
 def test_the_known_questions_are_never_answered_wrongly(service):

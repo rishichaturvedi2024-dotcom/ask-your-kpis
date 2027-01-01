@@ -286,7 +286,7 @@ describe("follow-up", () => {
     expect(screen.queryByText(/Not run yet/)).not.toBeInTheDocument();
   });
 
-  it.each(["followup_gone", "bad_model_output", "session_limit"] as const)(
+  it.each(["followup_gone", "session_limit"] as const)(
     "is used up after %s",
     async (code) => {
       const { runFollowup, user } = await show(fixtures.answer);
@@ -297,13 +297,22 @@ describe("follow-up", () => {
     },
   );
 
+  it("can run again after a server error, which leaves it in place", async () => {
+    const { runFollowup, user } = await show(fixtures.answer);
+    runFollowup.mockRejectedValue(fail("bad_model_output"));
+    await user.click(run());
+    expect(await heading("No usable answer came back")).toHaveFocus();
+    expect(run()).toBeEnabled();
+    expect(screen.queryByText(/cannot be run again/)).not.toBeInTheDocument();
+  });
+
   it("is not offered again after a cancelled run", async () => {
     const { runFollowup, user } = await show(fixtures.answer);
     runFollowup.mockReturnValue(new Promise(() => {}));
     await user.click(run());
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(bigNumber()).toBeVisible();
-    expect(screen.getByText(/You cancelled this after it was sent/)).toBeVisible();
+    expect(screen.getByText(/You stopped this after it was sent/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Run follow-up" })).not.toBeInTheDocument();
   });
 
@@ -332,11 +341,43 @@ describe("an earlier answer", () => {
     expect(screen.getByText(`Answer to: ${QUESTION}`)).toBeVisible();
   });
 
+  it("can be brought back from a question the table does not cover, and later ones", async () => {
+    const { client, user } = await show(fixtures.answer);
+    vi.mocked(client.ask).mockResolvedValueOnce(fixtures.notCovered);
+    await user.clear(box());
+    await user.type(box(), "What is our share price?{Enter}");
+    expect(await screen.findByRole("button", { name: "Show the earlier answer" })).toBeVisible();
+    vi.mocked(client.ask).mockRejectedValueOnce(fail("db_down"));
+    await user.type(box(), "?{Enter}");
+    await screen.findByRole("button", { name: "Ask again" });
+    await user.click(screen.getByRole("button", { name: "Show the earlier answer" }));
+    expect(bigNumber()).toBeVisible();
+  });
+
   it("is not offered when there was none", async () => {
     const { user } = setup({ ask: vi.fn().mockRejectedValue(fail("model_down")) });
     await user.type(box(), `${QUESTION}{Enter}`);
     expect(await screen.findByRole("button", { name: "Ask again" })).toBeVisible();
     expect(screen.queryByRole("button", { name: /earlier/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("when the app is down", () => {
+  it("asks again by itself, and takes the warning away", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const health = vi.fn<Client["health"]>().mockRejectedValueOnce(fail("unreachable"));
+      health.mockResolvedValue(fixtures.health);
+      setup({ health });
+      expect(await screen.findByText(/The app is not responding, so/)).toBeVisible();
+      expect(screen.queryByText(/A model/)).not.toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(11_000));
+      expect(screen.queryByText(/The app is not responding, so/)).not.toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(health).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -351,7 +392,8 @@ describe("the online demo, where fixed rules write", () => {
     online();
     expect(await screen.findByText(/This is the online demo/)).toBeVisible();
     expect(screen.getByText(/fixed rules write the query and the hypothesis/)).toBeVisible();
-    expect(screen.queryByText(/A model writes/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/A model/)).not.toBeInTheDocument();
+    expect(screen.getByText(/written by fixed rules/)).toBeVisible();
   });
 
   it("promises no wait for a model", async () => {

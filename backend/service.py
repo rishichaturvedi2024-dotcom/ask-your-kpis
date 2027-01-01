@@ -153,12 +153,12 @@ class Service:
                 pending.rows,
                 spent,
             )
-        except Rejected as error:
-            raise AppError("bad_model_output") from error
-        except Exception:
-            # MySQL was down. Leave it to be clicked again. Rows that did arrive are kept with it,
-            # so the query never completes twice.
+        except Exception as error:
+            # It gave no answer, so leave it to be clicked again. Rows that did arrive are kept
+            # with it, so the query never completes twice.
             self._followups.put_back(followup_id, pending)
+            if isinstance(error, Rejected):
+                raise AppError("bad_model_output") from error
             raise
         return self._explain(answer, months, spent)
 

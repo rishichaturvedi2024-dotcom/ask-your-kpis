@@ -15,7 +15,15 @@ from backend.hypothesis import MONTH_NAME, MONTHS
 from backend.metric import MEASURE_WORD, Metric, asked_metric, fits_question
 from backend.periods import asks_for_a_longer_period, with_plain_months
 from backend.spelling import misspelled_region, respelled, unclear_month
-from backend.wording import asking_part, other_place, tidy, without_chatter, without_idioms
+from backend.wording import (
+    asking_part,
+    corrects_itself,
+    other_place,
+    region_in_passing,
+    tidy,
+    without_chatter,
+    without_idioms,
+)
 
 Pair = tuple[str, str]  # focus month, baseline month
 
@@ -96,6 +104,40 @@ _PART_OF_THE_CUSTOMERS = re.compile(
     r"|clients)\b",
     re.IGNORECASE,
 )
+# "Cancelled orders" are not all orders, and "under budget" needs a budget to compare with.
+_KIND_OF_ORDER = re.compile(
+    r"\b(?:cancell?ed|returned|back|large|big|small|open|pending|unpaid|failed|late|repeat|first"
+    r"|online|bulk) orders\b"
+    r"|\borders (?:\w+ )?(?:were|was|got|been|get) (?:cancell?ed|returned|refunded|delayed|late)\b"
+    r"|\border cancell?ations?\b",
+    re.IGNORECASE,
+)
+_TARGET = re.compile(
+    r"\b(?:against|vs\.?|versus|over|under|above|below|within|beat|hit|meet|met|miss|missed|reach"
+    r"|reached|compar\w* (?:to|with)|on)(?: our| the| its)? (?:\w+ )?"
+    r"(?:budget|target|plan|goal|quota)s?\b",
+    re.IGNORECASE,
+)
+_OTHER_SPLIT = re.compile(
+    r"\b(?:by|per|each|which|every) (?:country|city|state|store|shop|product|category|channel"
+    r"|segment|brand|day|week|hour|person|campaign)\b",
+    re.IGNORECASE,
+)
+_COUNT_OF_REFUNDS = re.compile(
+    r"\brefunds?\b.*\b(?:as a (?:number|count)|not (?:in )?(?:dollars|money|value))\b",
+    re.IGNORECASE,
+)
+_PART_OF_A_MONTH = re.compile(rf"(?<!as )\b(?:late|early|mid)[ -]{MONTH_NAME}\b", re.IGNORECASE)
+_NOT_A_LOOKUP = re.compile(
+    r"\bhow (?:can|could|should|do|to|would|might)(?: (?:i|we|you))? (?:best )?(?:improve|stop|get"
+    r"|increase|reduce|raise|lower|boost|cut|win|keep|fix|prevent|avoid|attract|grow|sell)\b"
+    r"|\bshould (?:we|i) (?!worry|be worried|be concerned|expect|know|look|read)|\bwhat should\b"
+    r"|\bwhat(?:'s| is| are| does)(?: a| an)? (?:good|bad|normal|healthy)\b"
+    r"|\bwhat(?:'s| is) an? (?!sudden)|\bwhat (?:does|do)\b.*\bmean\b|\bdefin(?:e|ition)\b"
+    r"|\bmeaning of\b|\bmy (?:order|refund|money|parcel|package|delivery|account)\b"
+    r"|\b(?:have|get|want|need|request) (?:a|my) refund\b|\bin order\?",
+    re.IGNORECASE,
+)
 _STAFF = re.compile(
     r"\b(?:left|leave|joined|join|quit) the (?:company|team|business|firm)\b"
     r"|\b(?:employees?|headcount)\b",
@@ -168,7 +210,8 @@ def asks_which_region(question: str) -> bool:
 
 
 def without_months(text: str) -> str:
-    return _MENTION.sub(" ", text)
+    """Without the months it names, in words such as "three months ago" too."""
+    return _MONTHS_BACK.sub(" ", _MENTION.sub(" ", text))
 
 
 @dataclass(frozen=True)
@@ -240,6 +283,21 @@ def read_question(question: str, months: Pair) -> Asked:
         return refused(
             "The table is about customers. It says nothing about the people who work here."
         )
+    if _KIND_OF_ORDER.search(question):
+        return refused("The table counts all orders together. It does not split them by kind.")
+    if _TARGET.search(question):
+        return refused("The table holds no budgets, plans or targets to compare with.")
+    if _OTHER_SPLIT.search(question):
+        return refused("The table splits its figures by month and region only.")
+    if _COUNT_OF_REFUNDS.search(question):
+        return refused("The table holds the value of refunds in dollars, not how many there were.")
+    if _NOT_A_LOOKUP.search(question):
+        return refused(
+            "This app shows how a measure changed in one month. It does not give advice or "
+            "definitions, and it cannot look up a single order."
+        )
+    if corrects_itself(question):
+        return refused("This question corrects itself. Ask again with only what you mean.")
     region = misspelled_region(question)
     if region:
         word, name = region
@@ -247,7 +305,8 @@ def read_question(question: str, months: Pair) -> Asked:
     word = unclear_month(question)
     if word:
         return refused(f"There is no month {word}. Name the month you mean.")
-    whole = without_chatter(without_idioms(respelled(question)))
+    told = without_idioms(respelled(question))
+    whole = without_chatter(told)
     question = asking_part(whole)
     text = with_plain_months(question)
     if not _MENTION.search(text):  # "Look at March. Why did orders fall?"
@@ -256,8 +315,10 @@ def read_question(question: str, months: Pair) -> Asked:
     mentions = _read_mentions(text, last)
     if _FORECAST.search(question) or (_NEXT_MONTH.search(question) and not mentions):
         return refused("This app shows what happened. It does not forecast.")
-    if asks_for_a_longer_period(question if mentions else whole) or (
-        _SEASON.search(question) and (not mentions or _WITH_A_SEASON.search(question))
+    if (
+        _PART_OF_A_MONTH.search(question)
+        or asks_for_a_longer_period(question if mentions else whole)
+        or (_SEASON.search(question) and (not mentions or _WITH_A_SEASON.search(question)))
     ):
         return refused(
             "This app compares single months, not days, weeks, quarters, whole years or runs of "
@@ -275,6 +336,13 @@ def read_question(question: str, months: Pair) -> Asked:
         r"\b(?:overall|in total|everywhere|all regions)\b", question, re.I
     ):
         found = _REGION.findall(whole)
+        passing = None if found else region_in_passing(told)
+        if passing and not passing[1]:
+            return refused(
+                f"This question mentions {passing[0]} in passing. Say whether you want "
+                f"{passing[0]} or all regions."
+            )
+        found = [passing[0]] if passing else found
     regions = {name.capitalize() for name in found}
     if _NOT_REGION.search(question) or 1 < len(regions) < len(REGIONS):
         return refused(

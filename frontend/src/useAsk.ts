@@ -10,12 +10,14 @@ export interface ShownAnswer {
   /** sent: nobody knows yet, or any more, whether the run finished. */
   followupState: "ready" | "sent" | "used";
   followupProblem: Problem | null;
+  /** Only when this answer holds no figures: the last one that did. */
+  earlier: ShownAnswer | null;
 }
 
 export type Shown =
   | { kind: "empty" }
   | ShownAnswer
-  /** earlier: the answer that was on screen before this question failed. */
+  /** earlier: the last answer with figures, from before this question failed. */
   | { kind: "problem"; problem: Problem; question: string; earlier: ShownAnswer | null };
 
 export interface Pending {
@@ -30,8 +32,13 @@ const UNREADABLE: Problem = {
   message: "The server sent a reply this page cannot read. Try again.",
 };
 
-/** The server keeps a follow-up that gave no answer. Any other failure uses it up. */
-const REPEATABLE: ProblemCode[] = ["db_down", "unreachable"];
+/** Pressing the button again cannot help with these. */
+const USED: ProblemCode[] = ["followup_gone", "session_limit"];
+
+function lastWithFigures(now: Shown): ShownAnswer | null {
+  if (now.kind === "empty") return null;
+  return now.kind === "answer" && now.answer.facts ? now : now.earlier;
+}
 
 /** One request at a time. Only the newest request may change what is on screen. */
 export function useAsk(client: Client) {
@@ -72,13 +79,14 @@ export function useAsk(client: Client) {
 
       setPending(null);
       if (answer) {
-        setShown({
+        setShown((now) => ({
           kind: "answer",
           answer,
           nameQuestion: source === "followup",
           followupState: "ready",
           followupProblem: null,
-        });
+          earlier: answer.facts ? null : lastWithFigures(now),
+        }));
       } else {
         onProblem(problem);
       }
@@ -97,7 +105,7 @@ export function useAsk(client: Client) {
             kind: "problem",
             problem,
             question,
-            earlier: now.kind === "answer" ? now : now.kind === "problem" ? now.earlier : null,
+            earlier: lastWithFigures(now),
           })),
       ),
     [client, run],
@@ -106,7 +114,7 @@ export function useAsk(client: Client) {
   const showEarlier = useCallback(
     () =>
       setShown((now) =>
-        now.kind === "problem" && now.earlier ? { ...now.earlier, nameQuestion: true } : now,
+        now.kind !== "empty" && now.earlier ? { ...now.earlier, nameQuestion: true } : now,
       ),
     [],
   );
@@ -128,7 +136,7 @@ export function useAsk(client: Client) {
               ? {
                   ...now,
                   followupProblem: problem,
-                  followupState: REPEATABLE.includes(problem.code) ? "ready" : "used",
+                  followupState: USED.includes(problem.code) ? "used" : "ready",
                 }
               : now,
           ),

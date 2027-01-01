@@ -299,8 +299,10 @@ function FollowupOffer({
       )}
       {shown.followupState !== "ready" && (
         <p className="small">
-          {shown.followupState === "sent" && "You cancelled this after it was sent. "}
-          It cannot be run again. To get its answer, type the question in the box above.
+          {shown.followupState === "sent" && "You stopped this after it was sent. "}
+          It cannot be run again.
+          {problem?.code !== "session_limit" &&
+            " To get its answer, type the question in the box above."}
         </p>
       )}
       <SqlBlock
@@ -308,7 +310,7 @@ function FollowupOffer({
         sql={followup.sql}
         note={
           shown.followupState === "ready"
-            ? `${written}. ${problem ? "It gave no answer yet." : "Not run yet."}`
+            ? `${written}. It gave no answer yet.`
             : `${written}.`
         }
         open

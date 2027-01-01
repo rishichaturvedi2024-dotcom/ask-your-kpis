@@ -195,7 +195,7 @@ def test_a_baseline_the_question_names_is_kept(question):
 
 def test_january_is_compared_with_december():
     january = {"focus_period": "2026-01", "baseline_period": "2025-12"}
-    app = App(plan(**january), draft("Demand after the holidays may explain it."))
+    app = App(plan(**january), draft("Weaker demand in January may explain it."))
     app.ask("Why did revenue change in January?")
     assert len(app.llm.calls) == 2
 

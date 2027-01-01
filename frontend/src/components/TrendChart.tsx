@@ -169,6 +169,7 @@ function Plot({ facts, scale, digits }: { facts: Facts; scale: Scale; digits: nu
             top={top}
             bottom={bottom}
             gutter={gutter}
+            edge={width}
             size={size}
             label={`${WORD[way]} ${formatPct(facts.delta_pct, unit) ?? formatChange(facts.delta, unit, precision)}`}
           />
@@ -288,15 +289,18 @@ interface FrontProps {
   top: number;
   bottom: number;
   gutter: number;
+  /** The right edge of the chart. */
+  edge: number;
   size: number;
   label: string;
 }
 
 /** The front line. Triangles point down for a fall and up for a rise. */
-function Front({ way, focus, baseline, points, spans, top, bottom, gutter, size, label }: FrontProps) {
+function Front({ way, focus, baseline, points, spans, top, bottom, gutter, edge, size, label }: FrontProps) {
   const [left, right] = focus.x < baseline.x ? [focus, baseline] : [baseline, focus];
   const middle = (left.x + right.x) / 2;
   const labelWidth = label.length * 8.5 * size;
+  const fits = labelWidth < edge - gutter;
   const tight = right.x - left.x < TIGHT;
   const half = tight ? 5.5 : 8;
   const rise = half * 0.8 * (way === "down" ? 1 : -1);
@@ -314,14 +318,16 @@ function Front({ way, focus, baseline, points, spans, top, bottom, gutter, size,
       <g className={`front-${way}`} data-testid="front" data-spans="true">
         <path className="front-line" d={`M${left.x} ${left.y}V${y}H${right.x}V${right.y}`} />
         <path className="front-marks" d={marks.join("")} />
-        <text
-          className="front-label"
-          x={Math.max(middle, gutter + labelWidth / 2)}
-          y={y + 14 + 16 * size}
-          textAnchor="middle"
-        >
-          {label}
-        </text>
+        {fits && (
+          <text
+            className="front-label"
+            x={Math.min(Math.max(middle, gutter + labelWidth / 2), edge - labelWidth / 2)}
+            y={y + 14 + 16 * size}
+            textAnchor="middle"
+          >
+            {label}
+          </text>
+        )}
       </g>
     );
   }
@@ -332,6 +338,7 @@ function Front({ way, focus, baseline, points, spans, top, bottom, gutter, size,
     const near = tight ? [crossing, left.y, right.y] : [crossing];
     if (near.every((other) => Math.abs(y - other) > 18)) marks.push(mark(middle, y));
   }
+  // The headline says the same, so a label with no room on either side is left out.
   // The label sits on the earlier side, at the end of the front with the most room.
   const onLeft = middle - labelWidth - 16 > gutter;
   const from = onLeft ? middle - labelWidth - 16 : middle + 16;
@@ -343,6 +350,7 @@ function Front({ way, focus, baseline, points, spans, top, bottom, gutter, size,
     <g className={`front-${way}`} data-testid="front">
       <path className="front-line" d={`M${middle} ${top - 6}V${bottom}`} />
       <path className="front-marks" d={marks.join("")} />
+      {(onLeft || middle + 16 + labelWidth <= edge) && (
       <text
         className="front-label"
         x={onLeft ? middle - 16 : middle + 16}
@@ -351,6 +359,7 @@ function Front({ way, focus, baseline, points, spans, top, bottom, gutter, size,
       >
         {label}
       </text>
+      )}
     </g>
   );
 }

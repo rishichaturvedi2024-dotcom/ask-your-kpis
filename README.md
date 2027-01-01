@@ -10,6 +10,8 @@ The model writes the query and suggests a reason. **Code calculates every number
 
 A real answer from the default model, on the sample data.
 
+**Try it online, free: [ask-your-kpis.vercel.app](https://ask-your-kpis.vercel.app).** The online copy has no AI model. Fixed rules read the question and write the guess, because running a model there costs money. The SQL check, the calculations and the page are the same. For the AI model, run it on your computer.
+
 ## Run it
 
 You need Windows, [Node 24](https://nodejs.org), and these three, which `winget` can install:
@@ -40,7 +42,9 @@ Open http://localhost:8000. The first run creates `.env` with random passwords, 
 3. MySQL runs it with a login that can only read that table, for at most 3 seconds.
 4. Code checks the result against its own query, then calculates the change, the split by region and how the other measures moved.
 5. The model writes a hypothesis from those facts, and code checks every number in it.
-6. The model proposes one follow-up. You see its SQL, and it runs only if you click.
+6. The model proposes one follow-up, and code words it so it matches its SQL. It runs only if you click.
+
+`backend/online.py` starts the online copy. It uses rules in place of the model and a read-only SQLite copy of the same data in place of MySQL. `deploy/vercel/` holds the few files the host needs.
 
 ## Settings
 

@@ -184,7 +184,7 @@ _CUSTOMERS = frozenset({"new_customers", "active_customers", "churned_customers"
 _MENTIONS: tuple[tuple[re.Pattern[str], frozenset[str]], ...] = tuple(
     (re.compile(rf"\b(?:{pattern})\b", re.I), frozenset(columns))
     for pattern, columns in (
-        (r"revenues?|turnover|order value", {"revenue"}),
+        (r"revenues?|turnover|top[- ]line|order value", {"revenue"}),
         (r"sales", {"revenue", "orders"}),
         (r"new customers?|sign-?ups?|acquisitions?|customers acquired", {"new_customers"}),
         (r"active customers?", {"active_customers"}),
@@ -201,13 +201,19 @@ _MENTIONS: tuple[tuple[re.Pattern[str], frozenset[str]], ...] = tuple(
 )  # fmt: skip
 _RATIO_NAMES = (
     (
-        re.compile(r"\baverage order(?!s? per\b)|\border value\b|\baov\b", re.I),
+        re.compile(
+            r"\baverage order(?!s? per\b)|\border value\b|\baov\b|\bbasket (?:size|value)\b"
+            r"|\border size\b|\bsize of (?:our |the |an )?orders?\b",
+            re.I,
+        ),
         ("revenue", "orders"),
     ),
     (re.compile(r"\bchurn rate\b", re.I), ("churned_customers", "active_customers")),
     (re.compile(r"\brefund rate\b", re.I), ("refunds", "revenue")),
     (
-        re.compile(r"\bcac\b|\bacquisition cost\b|\bcost per (?:new |acqui)", re.I),
+        re.compile(
+            r"\bcac\b|\bacquisition costs?\b|\bcost per (?:new|acquisition|acquired)\b", re.I
+        ),
         ("marketing_spend", "new_customers"),
     ),
 )

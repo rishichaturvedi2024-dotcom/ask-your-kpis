@@ -8,6 +8,7 @@ from backend.hypothesis import check_caution, check_moves, check_numbers
 from backend.metric import Metric
 from backend.rules import METRICS, write_plan
 from backend.sql_guard import check_sql
+from tests.backend import guess_sentences_2 as second
 from tests.backend.guess_sentences import FACTS, FALSE, TRUE
 
 OTHER = {"New customers per marketing spend": Metric("new_customers", "marketing_spend")}
@@ -22,7 +23,7 @@ def facts_of(label, region, focus, baseline):
     return build_facts(plan, metric, rows, measures)[0]
 
 
-HELD = {name: facts_of(*asked) for name, asked in FACTS.items()}
+HELD = {name: facts_of(*asked) for name, asked in (FACTS | second.FACTS).items()}
 
 
 def refusal(text, facts):
@@ -33,12 +34,12 @@ def each(sentences):
     return [(name, text) for (name, _), texts in sentences.items() for text in texts]
 
 
-@pytest.mark.parametrize(("name", "text"), each(FALSE))
+@pytest.mark.parametrize(("name", "text"), [*each(FALSE), *second.FALSE])
 def test_a_false_guess_is_refused(name, text):
     assert refusal(text, HELD[name])
 
 
-@pytest.mark.parametrize(("name", "text"), each(TRUE))
+@pytest.mark.parametrize(("name", "text"), [*each(TRUE), *second.TRUE])
 def test_a_true_guess_passes(name, text):
     assert refusal(text, HELD[name]) is None
 

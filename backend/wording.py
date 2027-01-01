@@ -207,6 +207,8 @@ def asking_part(question: str) -> str:
     parts = _sentences(question)
     full = [part for part in parts if _ASKS.search(part) and _is_whole(part)]
     found = full[0] if len(full) == 1 else question
+    if found != question and any(map(_adds_to_it, parts[parts.index(found) + 1 :])):
+        return question
     if found != question and _LINKS_BACK.search(found) and not _names_two(found):
         return question
     for match in _THEN_ASKS.finditer(found):
@@ -220,6 +222,63 @@ def asking_part(question: str) -> str:
         ):
             return rest
     return found
+
+
+def _adds_to_it(later: str) -> bool:
+    """ "Compare it with January." and "In the West, please." belong to the question before."""
+    if re.search(r"\bcompar\w*|\b(?:versus|vs|against)\b", later, re.IGNORECASE):
+        return True
+    if _A_STORY.search(later) or _GREETING.match(later):
+        return False
+    names_region = re.search(rf"\b(?:{'|'.join(REGIONS)})\b", later)
+    return bool(names_region or _names_a_month(later) or _names_a_measure(later))
+
+
+def corrects_itself(question: str) -> bool:
+    """ "What was revenue in March? Sorry, I mean April.": both name a month, so one is withdrawn.
+
+    "How much do they spend? I mean in September." only adds the month.
+    """
+    match = _CORRECTS.search(question)
+    if not match:
+        return False
+    before, after = question[: match.start()], question[match.end() :]
+    return any(names(before) and names(after) for names in _PARTS)
+
+
+_CORRECTS = re.compile(
+    r"\b(?:i mean|i meant|no,? wait|wait,? no|scratch that|correction|make that|or rather"
+    r"|sorry,? not)\b",
+    re.IGNORECASE,
+)
+
+
+def _names_a_region(text: str) -> bool:
+    return bool(re.search(rf"\b(?:{'|'.join(REGIONS)})\b", text, re.IGNORECASE))
+
+
+_PARTS = (_names_a_month, _names_a_measure, _names_a_region)
+
+
+_OWN_REGION = re.compile(
+    r"\b(?:run|manage|manager|managing|head|lead|leader|cover|covering|look after|in charge"
+    r"|responsible|patch|territory|team|hello from|hi from|calling from|writing from|about)\b",
+    re.IGNORECASE,
+)
+_A_REGION = re.compile(rf"\b({'|'.join(REGIONS)})\b(?! (?!Region|Team|Side)[A-Z])", re.IGNORECASE)
+
+
+def region_in_passing(question: str) -> tuple[str, bool] | None:
+    """The one region a dropped sentence names, and whether the asker calls it their own.
+
+    "I run the West. How did revenue do?" is about the West. "We opened a shop in the West. How did
+    revenue do?" may not be.
+    """
+    found = [(part, _A_REGION.findall(part)) for part in _sentences(question)]
+    names = {name.capitalize() for _, regions in found for name in regions}
+    if len(names) != 1:
+        return None
+    return names.pop(), any(regions and _OWN_REGION.search(part) for part, regions in found)
 
 
 def _is_chatter(text: str) -> bool:
@@ -277,7 +336,11 @@ def without_idioms(text: str) -> str:
 
 # "Orders in Pune": a name after "in" that is neither a month nor a region.
 _IN_A_PLACE = re.compile(rf"\bin (?!{MONTH_NAME}\b)([A-Z][a-z]{{2,}})\b(?! (?:half|quarter))")
-_NOT_A_PLACE = frozenset("total general short store the our all any each every month".split())
+_OFFICE = re.compile(r"\b(?:our|the|my) ([A-Z][a-z]{2,}) (?:office|branch|store|shop|site|team)\b")
+_NOT_A_PLACE = frozenset(
+    "total general short new head main sales finance marketing store the our all any each every"
+    " month".split()
+)
 
 
 def other_place(question: str) -> str | None:
@@ -294,7 +357,7 @@ def other_place(question: str) -> str | None:
         if second and first != "Central" and (known or re.match(MONTH_NAME, second)):
             continue
         return match.group()
-    for match in _IN_A_PLACE.finditer(question):
+    for match in (*_IN_A_PLACE.finditer(question), *_OFFICE.finditer(question)):
         word = match[1].lower()
         if word in _NOT_A_PLACE or word in _PLAIN_AFTER or mentions(word):
             continue

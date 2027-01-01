@@ -47,7 +47,7 @@ export function EmptyState({ health, onPick }: Props) {
         <Examples onPick={onPick} />
       </section>
       <div className="side-col">
-        <Key />
+        <Key writer={health && health !== "failed" ? health.writer : undefined} />
         <section>
           <h2>What the table holds</h2>
           <p>

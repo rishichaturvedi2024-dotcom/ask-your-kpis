@@ -1,5 +1,7 @@
+import type { Writer } from "../types";
+
 /** Teaches the one visual rule of the app before anyone has to rely on it. */
-export function Key() {
+export function Key({ writer }: { writer: Writer | undefined }) {
   return (
     <section>
       <h2>How to read an answer</h2>
@@ -16,7 +18,14 @@ export function Key() {
             <span className="key-striped" aria-hidden="true" />
             Striped is a hypothesis
           </dt>
-          <dd>A model’s guess at the reason. Check it before you repeat it.</dd>
+          <dd>
+            {writer === "model"
+              ? "A model’s guess at the reason."
+              : writer === "rules"
+                ? "A guess at the reason, written by fixed rules."
+                : "A guess at the reason."}{" "}
+            Check it before you repeat it.
+          </dd>
         </div>
       </dl>
     </section>

@@ -54,12 +54,15 @@ def lines_of(facts: Facts) -> list[Line]:
 _UP_VERB = (
     r"rose|risen|rises?|rising|grew|grown|grows?|growing|increas(?:ed|es|ing|e)|climb(?:ed|ing|s)?"
     r"|jump(?:ed|ing|s)?|surg(?:ed|ing|es)|soared|improv(?:ed|ing|es)|recover(?:ed|ing|s)"
-    r"|rebounded|raised|boosted|lifted|strengthened|expanded|went up|gone up|going up|up|higher"
+    r"|rebounded|spiked|swelled|ballooned|ticked up|shot up|picked up"
+    r"|raised|boosted|lifted|strengthened|expanded|went up|gone up|going up|up|higher"
 )
 _DOWN_VERB = (
     r"fell|fallen|falls?|falling|drop(?:ped|ping|s)?|declin(?:ed|ing|es|e)|decreas(?:ed|ing|es|e)"
     r"|shr[aiu]nk(?:ing|s)?|slid|dipp(?:ed|ing)|slump(?:ed|ing|s)?|plunged|tumbled|collapsed|sank"
-    r"|cut|reduced|lowered|weakened|halted|went down|gone down|going down|down|lower"
+    r"|eased|slipped|sagged|dwindled|softened|slowed"
+    r"|cut|reduced|lowered|weakened|halted|went down|gone down|going down"
+    r"|down|lower"
 )
 _FLAT_VERB = (
     r"(?:(?:was|were|is|are|stayed|remained|held|been|staying|remaining|holding) )(?:\w+ly )?"
@@ -146,15 +149,17 @@ _TWO_FIGURES = re.compile(r"\d%? and (?:by )?\$?\d")  # "fell by 42.9% and 55.3%
 _SAYS = re.compile(rf"\d|\b(?:{_UP_VERB}|{_DOWN_VERB}|{_FLAT_VERB.format(n='')})\b", re.I)
 # What follows is a premise or a denial, not a claim of the guess itself.
 _PREMISE = re.compile(
-    r"\b(?:if|unless|whether|question|premise|unlikely|supposedly|assum\w+|believe\w*|claim\w*"
-    r"|according to|nothing|not be|expected)\b",
+    r"\b(?:if(?! anything)|unless|whether|premise|unlikely|supposedly|assum\w+"
+    r"|the question (?:says|asks|claims|states)|according to"
+    r"|nothing in the (?:facts|data|figures)|not be)\b",
     re.I,
 )
 _NOT_SO = re.compile(r"\b(?:no|not|without|never|nor|neither|rather than|instead of)\b|n't\b", re.I)
 
 _CUT = re.compile(
     r"[;:,](?!\d)|\b(?:while|but|as|with|when|after|because|since|although|though|which|so"
-    r"|whereas|and|that|suggesting|indicating|possibly|perhaps|despite|compared)\b"
+    r"|whereas|and|that|suggesting|indicating|possibly|perhaps|despite|compared"
+    r"|(?:due|linked|tied|related) to|explained by|stem from|come from)\b"
     r"|\b(?=where\b)",
     re.I,
 )
@@ -262,20 +267,102 @@ def tokens(text: str, facts: Facts) -> tuple[str, dict[str, frozenset[str]]]:
     return named_measures(text, facts.metric, swap), labels
 
 
+# Wording that turns a claim round or hides what it is about. Asking for plainer words is safer
+# than reading it: "every region except West fell" makes a claim about three regions.
+_ROUNDABOUT = re.compile(
+    r"\b(?:except(?:ing)?|excluding|apart from|aside from|other than|nothing but|no region but"
+    r"|(?:the )?rest of the (?:company|business|country)|elsewhere|outside (?:of )?(?:the )?"
+    rf"{REGION}|(?:only|sole) region|respectively|so did|did the same|as did|likewise"
+    r"|not true|untrue|wrong to say|never stopped|held its level|(?:all|every) regions? but"
+    r"|no (?:sign|evidence|proof)|(?:got|getting|gets|became) (?:worse|better)"
+    r"|held up|outperform\w*|underperform\w*|fastest|slowest"
+    r"|(?:spent|had|has) the (?:most|least|fewest|highest|lowest)"
+    r"|(?:large|big|small|good) (?:part|share|portion))\b",
+    re.I,
+)
+_LEFT = re.compile(
+    r"\b(?:(\d[\d,]*) customers (?:left|quit|walked)|los[et] (\d[\d,]*) customers)\b", re.I
+)
+_HUGE = re.compile(r"\b(?:surged|soared|plunged|collapsed|plummeted|spiked|shot up)\b", re.I)
+_TINY = re.compile(
+    r"\b(?:slightly|a little|marginally|a touch|a bit|barely)\b(?! (?:more|less|\w+er)\b)", re.I
+)
+
+
+def check_wording(text: str, facts: Facts) -> str | None:
+    """Why wording is refused that the checks below cannot hold to one line of the facts."""
+    found = _ROUNDABOUT.search(text)
+    if found:
+        return f'"{found.group()}" cannot be checked; say plainly which measure moved, and where'
+    lines = lines_of(facts)
+    for found in _LEFT.finditer(text):
+        number = float((found[1] or found[2]).replace(",", ""))
+        churned = [line for line in lines if line.name == "Churned customers"]
+        if not any(number in (line.side(True), line.side(False)) for line in churned):
+            return f'"{found.group()}" is not the number of customers who left'
+    text, labels = tokens(text, facts)
+    reader, scope = Reader(facts, lines, labels), Scope()
+    for sentence in _SENTENCE.split(text):
+        for clause in reader.clauses(sentence, scope):
+            scope = clause.scope
+            for pattern, fits in ((_HUGE, lambda pct: pct >= 10), (_TINY, lambda pct: pct < 5)):
+                found = pattern.search(clause.text)
+                if not found:
+                    continue
+                labelled = scope.labels or frozenset({facts.metric})
+                held = reader.held(replace(scope, labels=labelled))
+                if not any(fits(abs(line.item.delta_pct or 0)) for line in held):
+                    return f'"{found.group()}" does not fit the size of the move in the facts'
+    return None
+
+
+_NAME_PAIR = re.compile(
+    rf"\b(?P<one>{NAMED}|{REGION}) and (?P<two>{NAMED}|{REGION})\b[^.;]*?"
+    r"(?P<first>\d[\d,]*(?:\.\d+)?)%? and (?:by )?\$?(?P<second>\d[\d,]*(?:\.\d+)?)"
+)
+
+
+def check_pairs(text: str, facts: Facts) -> str | None:
+    """Why "spend and orders fell by 42.9% and 64.4%" is refused when it is the other way round."""
+    text, labels = tokens(text, facts)
+    lines = lines_of(facts)
+    for match in _NAME_PAIR.finditer(text):
+        place = re.search(rf"\b{REGION}\b", match.group())
+        for name, figure in ((match["one"], match["first"]), (match["two"], match["second"])):
+            if name in labels:
+                region = facts.region or (place and place.group())
+                held = [
+                    one
+                    for one in lines
+                    if one.name in labels[name] and (not region or one.region in (region, None))
+                ]
+            else:
+                held = [line for line in lines if line.region == name]
+            if not any(_has(line, figure) for line in held):
+                return "give each figure right after its own measure and region"
+    return None
+
+
+def _has(line: Line, figure: str) -> bool:
+    places = len(figure.partition(".")[2])
+    held = (line.item.delta, line.item.delta_pct, line.side(True), line.side(False))
+    return any(
+        value is not None and abs(abs(value) - float(figure.replace(",", ""))) <= 0.51 / 10**places
+        for value in held
+    )
+
+
 def check_directions(text: str, facts: Facts) -> str | None:
     """Why a move is refused that went another way in the facts."""
     text, labels = tokens(text, facts)
     reader = Reader(facts, lines_of(facts), labels)
     scope = Scope()
     for sentence in _SENTENCE.split(text):
-        premise = _PREMISE.search(sentence)
+        excused = 0  # a premise covers its own clause and the one it opens
         for clause in reader.clauses(sentence, scope):
             scope = clause.scope
-            if (
-                premise
-                and premise.start() < clause.start + len(clause.text)
-                and not (re.search(r"\bbut\b", sentence[premise.end() : clause.start], re.I))
-            ):
+            excused = 2 if _PREMISE.search(clause.text) else excused - 1
+            if excused > 0:
                 continue
             problem = _clause_directions(reader, clause) or _bare(reader, clause)
             if problem:
