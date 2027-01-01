@@ -27,14 +27,14 @@ A question goes to the model, which returns a structured plan with one SELECT. C
 | VI. PRD is the scope | No login, history or upload |
 
 ## Request flow
-1. Validate the question and the session limit.
+1. Validate the question and the session limit. `periods` turns away a quarter or a whole year as "not covered", before any model call.
 2. **Plan** (model call 1): question to `SqlPlan`.
 3. `sql_guard` parses and bounds the SQL.
 4. `database` runs it as `kpi_reader`.
 5. `facts` checks that both months are present and calculates the comparison. A fixed query written by us supplies `drivers`.
 6. **Explain** (model call 2): facts to hypothesis text and one follow-up question.
 7. `hypothesis` checks every number against the facts.
-8. **Plan the follow-up** (model call 3) through steps 2 and 3 only. Store it and return its id and SQL. If any part of this step fails, the answer is returned without a follow-up.
+8. **Plan the follow-up** (model call 3) through the same period check and steps 2 and 3 only. Store it and return its id and SQL. If any part of this step fails, the answer is returned without a follow-up.
 
 A plan that fails validation, the guard or the facts check is retried once with the reason. A hypothesis that fails is retried once; if it fails again, the facts are still shown with `hypothesis: null`.
 
@@ -51,6 +51,7 @@ backend/
 ├── metric.py          # reads the measure and its label from the SQL
 ├── facts.py
 ├── hypothesis.py      # number check
+├── periods.py         # spots questions about a quarter or a whole year
 ├── memory.py          # session counter, pending follow-ups
 ├── service.py         # the flow above
 └── prompts/           # planner.md, hypothesis.md (versioned)

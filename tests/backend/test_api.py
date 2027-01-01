@@ -272,6 +272,20 @@ def test_months_outside_the_data_are_not_covered(changes, words):
     assert app.db.ran == []
 
 
+@pytest.mark.parametrize(
+    "question", ["How did total revenue in 2026 do?", "How did revenue change in Q1 2026?"]
+)
+def test_a_year_or_a_quarter_is_not_covered_and_costs_no_model_call(question):
+    app = App(session_limit=1)
+    body = app.ask(question).json()
+    assert (body["kind"], body["question"], body["facts"]) == ("not_covered", question, None)
+    assert "single months" in body["message"] and "such as December 2026" in body["message"]
+    assert "January 2025 to December 2026" in body["message"]
+    assert body["usage"] == {"prompt_tokens": 0, "completion_tokens": 0}
+    assert app.llm.calls == [] and app.db.ran == []
+    assert_error(app.ask(question), 429, "session_limit", question)
+
+
 def test_an_empty_table_is_not_covered():
     app = App()
     app.db.months = None
@@ -388,6 +402,7 @@ def test_logs_hold_no_question_text(caplog):
     with caplog.at_level(logging.DEBUG, logger="ask_your_kpis"):
         App(plan(sql="DROP TABLE x"), plan(), draft("It doubled."), draft()).ask("PRIVATE words?")
         App(plan(sql="DROP TABLE x"), plan(sql="DROP TABLE x")).ask("PRIVATE words?")
+        App().ask("PRIVATE words in 2026?")
     own = [r.getMessage() for r in caplog.records if r.name.startswith("ask_your_kpis")]
     assert own and "PRIVATE" not in " ".join(own)
 
@@ -428,10 +443,22 @@ def test_a_failed_followup_never_fails_the_answer(script):
     assert app.llm.script == []
 
 
-@pytest.mark.parametrize("question", [None, " ", "x" * 501, "Why did orders fall 99%?"])
+@pytest.mark.parametrize(
+    "question",
+    [
+        None,
+        " ",
+        "x" * 501,
+        "Why did orders fall 99%?",
+        "How did orders change in the West in 2026?",
+        "How did orders change last quarter?",
+    ],
+)
 def test_a_followup_question_is_checked_before_planning(question):
     app = App(plan(), draft(followup=question))
-    assert app.ask().json()["followup"] is None
+    body = app.ask().json()
+    assert body["hypothesis"] and body["followup"] is None
+    assert len(app.llm.calls) == 2
 
 
 def test_a_followup_keeps_a_baseline_its_question_names():
