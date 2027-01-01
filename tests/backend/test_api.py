@@ -279,6 +279,28 @@ def test_not_covered_says_what_the_table_holds():
     assert body["facts"] is None and body["sql"] is None and body["rows"] == []
 
 
+def test_the_model_may_not_deny_a_measure_the_table_holds():
+    app = App(not_covered("The table does not hold churn data"), plan(), draft())
+    body = app.ask().json()
+    assert body["kind"] == "answer"
+    assert "the table holds that" in app.llm.calls[1]["user"]
+
+
+def test_the_model_may_not_call_a_month_we_hold_outside_the_data():
+    app = App(not_covered("The month is outside the data"), plan(), draft())
+    assert app.ask().json()["kind"] == "answer"
+
+
+def test_a_country_called_outside_the_data_stays_refused():
+    app = App(not_covered("Germany is outside the data"))
+    assert app.ask().json()["kind"] == "not_covered" and len(app.llm.calls) == 1
+
+
+def test_a_denial_repeated_is_still_a_plain_refusal():
+    denial = not_covered("The table does not hold churn data")
+    assert App(denial, denial).ask().json()["kind"] == "not_covered"
+
+
 @pytest.mark.parametrize("reason", [None, "", "The price was $45", "It doubled", "x" * 300])
 def test_a_not_covered_reason_cannot_carry_a_figure(reason):
     message = App(not_covered(reason)).ask().json()["message"]
@@ -582,3 +604,12 @@ def test_a_bare_month_means_the_most_recent_covered_one():
     prompt = planner_prompt("{{MONTHS}}", ("2025-04", "2026-03"))
     assert "March = 2026-03" in prompt and "April = 2025-04" in prompt
     assert all(PERIOD.fullmatch(item.split(" = ")[1]) for item in prompt.split(", "))
+
+
+def test_half_an_emoji_gets_a_plain_refusal(caplog):
+    """JSON can carry half of a pair, which cannot be sent back. It used to end in a bare 500."""
+    body = '{"question": "\\ud800 private words", "session_id": "s"}'
+    headers = {"Content-Type": "application/json"}
+    response = App().http.post("/api/ask", content=body, headers=headers)
+    assert_error(response, 422, "invalid_question", "? private words")
+    assert "private words" not in caplog.text

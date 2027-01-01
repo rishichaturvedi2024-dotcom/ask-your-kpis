@@ -36,6 +36,7 @@ from backend.intent import Asked, month_name, read_question
 from backend.llm import BadModelOutput, LLMClient
 from backend.memory import PendingFollowups, SessionCounter
 from backend.metric import Metric
+from backend.refusals import denies_what_it_holds
 from backend.sql_guard import check_shape, check_sql
 
 log = logging.getLogger("ask_your_kpis.service")
@@ -113,6 +114,8 @@ class Service:
         for attempt in range(1, ATTEMPTS + 1):
             try:
                 plan = self._plan(asked, months, reason, spent)
+                if attempt < ATTEMPTS and _refuses_what_it_holds(plan):
+                    raise Rejected("that is not so: the table holds that, so answer the question")
                 message = _not_covered(plan, months)
                 if message:
                     return Answer(
@@ -282,6 +285,10 @@ def _shape(plan: SqlPlan, sql: str) -> Metric:
 
 def _holds(months: tuple[str, str]) -> str:
     return f"{HOLDS}, from {month_name(months[0])} to {month_name(months[1])}."
+
+
+def _refuses_what_it_holds(plan: SqlPlan) -> bool:
+    return plan.status == "not_covered" and denies_what_it_holds(plan.reason or "")
 
 
 def _not_covered(plan: SqlPlan, months: tuple[str, str]) -> str | None:

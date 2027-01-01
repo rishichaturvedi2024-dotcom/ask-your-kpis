@@ -67,7 +67,7 @@ uv run ruff check .
 python .github/hooks/scripts/selftest.py               # the four hooks
 cd frontend; npm test
 uv run python -m tests.adversarial.live_questions      # ten questions to the real model
-uv run python -m tests.accuracy.run exam               # 56 more, with a score
+uv run python -m tests.accuracy.run exam               # 56 more, with a score; also practice, variety or seen
 ```
 
 Tests that need MySQL skip themselves when it is not running.
@@ -88,7 +88,9 @@ Tests that need MySQL skip themselves when it is not running.
 
 - It compares one month with one other month. It does not answer for weeks, quarters, whole years, runs of months or forecasts. It does not rank regions or compare two regions.
 - Code rejects any number in a hypothesis that is not in the facts. Each number must belong to a region and a measure that its sentence names, and text about a third month is refused. Directions are read only in simple wording, such as "orders in West fell". A wrong direction in other wording can still get through. A correct hypothesis may be refused; the numbers still show.
-- With the default model, the app got 55 of 56 exam questions right on 1 January 2027, up from 41 before code checked each plan against the question. A second set of 50, written without seeing ours, scored 49. No wrong number was shown in either. That miss has since been fixed; the exam miss is an error message. A model can answer differently another time.
+- With the default model, the app got 93 of 100 questions right on 1 January 2027. Someone who had not seen our questions or rules wrote them, and each was asked once. All 32 that should be refused were. Three answers showed the wrong months, so check the months above the numbers. An earlier unseen set of 60, harder on purpose, scored 54, and three of its questions were answered when they should have been refused. The causes have since been fixed, and all these questions are now practice. That makes 93 the fair score, not the higher one you get by running them again.
+- One slip of the keyboard in a month, region or measure is corrected, or the app asks what you meant. A slip it does not notice can still give you another month, or all regions.
+- The local model answers about one question at a time. Sixteen asked at once were all right, but the last took three minutes.
 
 ## More
 

@@ -4,11 +4,12 @@ import pytest
 
 from backend.errors import Rejected
 from backend.intent import read_question
-from backend.metric import Metric
+from backend.metric import Metric, asked_metric
 from tests.accuracy.questions import PRACTICE
+from tests.accuracy.variety import SEEN, VARIETY
 from tests.backend.fakes import MONTHS, plan
 
-ANSWERED = [case for case in PRACTICE if case[1]]
+ANSWERED = [case for case in PRACTICE + VARIETY + SEEN if case[1]]
 
 
 @pytest.mark.parametrize("case", ANSWERED, ids=[case[0] for case in ANSWERED])
@@ -20,6 +21,8 @@ def test_what_an_answerable_question_names(case):
     assert (focus, baseline) in asked.pairs
     asked.check_scope(plan(region=region, focus_period=focus, baseline_period=baseline))
     asked.check_measure(Metric(column, per or None))
+    plain = asked_metric(question)
+    assert plain is None or (plain.column, plain.per) == (column, per or None)
 
 
 @pytest.mark.parametrize(
@@ -35,13 +38,18 @@ def test_what_an_answerable_question_names(case):
         # Either month can come first when the question compares them.
         ("Compare March 2026 with June 2026", {("2026-03", "2026-06"), ("2026-06", "2026-03")}),
         ("How has revenue moved since March 2026?",
-         {("2026-12", "2026-03"), ("2026-03", "2026-02")}),
+         {("2026-12", "2026-03")}),
         ("How did March 2026 compare with three months earlier?", {("2026-03", "2025-12")}),
         ("In 2025, how did March do?", {("2025-03", "2025-02")}),
         ("Revenue in March last year", {("2026-03", "2025-03"), ("2025-03", "2025-02")}),
         ("Did spend recover in April 2026 after March?", {("2026-04", "2026-03")}),
         ("How did January compare with December?",
          {("2026-01", "2025-12"), ("2026-12", "2026-01"), ("2026-01", "2026-12")}),
+        ("Revenue in August against May 2026", {("2026-08", "2026-05")}),
+        ("Did orders in January beat October 2025?",
+         {("2026-01", "2025-10")}),
+        ("Orders since June 2025", {("2026-12", "2025-06")}),
+        ("Since May was slow, how did orders do in June?", {("2026-06", "2026-05")}),
         ("Why may revenue have dropped?", {("2026-12", "2026-11")}),
     ],
 )  # fmt: skip
@@ -183,3 +191,61 @@ def test_a_first_day_is_a_day():
 def test_later_than_three_months_ago_has_two_months():
     asked = read_question("Are orders higher than three months ago?", MONTHS)
     assert asked.pairs == {("2026-12", "2026-09")}
+
+
+@pytest.mark.parametrize(
+    ("question", "wrong"),
+    [
+        ("How much money did we give back to customers in May?", "revenue"),
+        ("How many customers walked away in May?", "orders"),
+        ("How many customers walked away in May?", "active_customers"),
+        ("How many clients signed up in May?", "churned_customers"),
+        ("What did our campaigns cost in May?", "revenue"),
+        ("How much money came in during May?", "marketing_spend"),
+    ],
+)
+def test_everyday_wording_still_rules_out_other_measures(question, wrong):
+    with pytest.raises(Rejected, match="another measure"):
+        read_question(question, MONTHS).check_measure(Metric(wrong))
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Taken together, what did we spend on marketing in November and December?",
+        "Where did we lose the most customers in October?",
+        "Revenue since last summer, how has it developed?",
+        "How many orders are we going to get in January?",
+        "Which part of the country made the least money in June?",
+        "How did we do over Christmas?",
+        "How did June revenue compare with last summer?",
+        "Revenue in June versus the Christmas season",
+        "Did orders in June and July together rise?",
+    ],
+)
+def test_wording_from_the_unseen_sets_is_refused_by_code(question):
+    assert read_question(question, MONTHS).refusal
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How did orders in all regions in September compare with June 2026?",
+        "Did refunds rise after Christmas, in January 2026?",
+        "Was September better for orders once the summer was over?",
+        "Where did revenue fall the most in March 2026?",
+        "Did revenue spring up?",
+        "Did revenue spring back in May?",
+        "Did orders and refunds move together in May 2026?",
+        "I am going to a meeting. What were orders in May?",
+    ],
+)
+def test_similar_wording_is_still_answered(question):
+    assert read_question(question, MONTHS).refusal is None
+
+
+def test_the_region_that_changed_most_is_left_to_code():
+    """The model sorted by a window function, which the guard refuses, and so gave an error."""
+    asked = read_question("Which region's refunds moved the most in May?", MONTHS)
+    assert asked.refusal is None and "every region" in asked.hint()
+    assert "every region" not in read_question("Refunds in May", MONTHS).hint()

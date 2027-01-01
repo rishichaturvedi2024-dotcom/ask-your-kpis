@@ -25,8 +25,10 @@ LOCAL_HOSTS = {"localhost", "127.0.0.1"}
 
 
 def _error(error: AppError) -> JSONResponse:
+    # Half of an emoji is valid JSON but not valid UTF-8, so it goes back as a question mark.
+    question = error.question and error.question.encode("utf-8", "replace").decode("utf-8")
     return JSONResponse(
-        {"code": error.code, "message": error.message, "question": error.question},
+        {"code": error.code, "message": error.message, "question": question},
         status_code=error.status,
     )
 

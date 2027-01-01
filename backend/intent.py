@@ -14,6 +14,7 @@ from backend.errors import Rejected
 from backend.hypothesis import MONTH_NAME, MONTHS
 from backend.metric import Metric, asked_metric, fits_question
 from backend.periods import asks_for_a_longer_period, with_plain_months
+from backend.spelling import misspelled_region, respelled, unclear_month
 
 Pair = tuple[str, str]  # focus month, baseline month
 
@@ -39,7 +40,21 @@ _MONTHS_BACK = re.compile(
 _UNCLEAR_MONTH = re.compile(r"\bmonth before last\b(?! month)", re.IGNORECASE)
 _FORECAST = re.compile(
     r"\b(?:forecast\w*|predict\w*|projections?|projected)\b"
-    r"|\b(?:what|how|where|which|when)\b(?: \w+){0,3} will\b|^\W*will (?!you\b)",
+    r"|\b(?:what|how|where|which|when)\b(?: \w+){0,3} will\b|^\W*will (?!you\b)"
+    r"|\b(?:am|is|are) (?:\w+ ){1,3}(?:going to|heading|headed)\b"
+    r"|\b(?:do|should|can|could) (?:we|you|i) expect\b|\bestimate (?:of|for)\b",
+    re.IGNORECASE,
+)
+_SEASON = re.compile(
+    r"\b(?:summer|winter|autumn|spring(?! (?:up|back))"
+    r"|(?:christmas|holiday|festive) (?:season|period)|christmas"
+    r"|easter|black friday)\b",
+    re.IGNORECASE,
+)
+# "June against last summer", but not "after Christmas, in January".
+_WITH_A_SEASON = re.compile(
+    rf"\b(?:than|against|versus|vs|to|compar\w* with|since|over|during|in|and)"
+    rf"(?: the| last| this)*\.? {_SEASON.pattern}",
     re.IGNORECASE,
 )
 _NEXT_MONTH = re.compile(r"\b(?:next|coming|upcoming|following) months?\b", re.IGNORECASE)
@@ -51,9 +66,16 @@ _BASELINE_NEXT = re.compile(
     r"\b(?:since|than|versus|vs\.?|against|from|compared (?:with|to)|over)(?: in| for)?(?: the)? $",
     re.IGNORECASE,
 )
+_SINCE = re.compile(r"\bsince(?: the)?(?: end of| start of| beginning of)? $", re.IGNORECASE)
 _SPAN = re.compile(r"\s*(?:to|through|thru|until|till|up to|-)\s*", re.IGNORECASE)
 _TOTAL = re.compile(
     r"\b(?:total|sum|summed|altogether|combined|cumulative|added up|add up)\b", re.I
+)
+# "June and July together rise" adds the two. "Move together" does not.
+_AS_ONE = re.compile(r"(?<!move )(?<!moved )(?<!moving )(?<!go )\btogether\b|\bboth months\b", re.I)
+_TOGETHER = re.compile(
+    r"\b(?:plus|all told|in all(?! (?:the |four |our )*regions?)|summed up)\b",
+    re.IGNORECASE,
 )
 _CHANGE = re.compile(
     r"\b(?:chang\w*|mov\w*|go|went|gone|r[io]se\w*|rising|f[ae]ll\w*|grow\w*|grew|drop\w*|declin\w*"
@@ -63,19 +85,6 @@ _CHANGE = re.compile(
 )
 
 _REGION = re.compile(rf"\b({'|'.join(REGIONS)})(?:ern)?\b", re.IGNORECASE)
-# Slips of one letter that are not words: two swapped, one left out or one doubled.
-_SLIPS = {
-    slip: name
-    for name in REGIONS
-    for index in range(len(name))
-    for slip in (
-        (name[:index] + name[index + 1 :]).lower(),
-        (name[: index + 1] + name[index:]).lower(),
-        (name[:index] + name[index : index + 2][::-1] + name[index + 2 :]).lower(),
-    )
-    if slip not in {*(each.lower() for each in REGIONS), "eat", "eats", "est", "wet", "orth"}
-}
-_WORD = re.compile(r"[a-z]+", re.IGNORECASE)
 _NOT_REGION = re.compile(
     rf"\b(?:except|excluding|outside|without|besides|apart from|other than|but not|not in|not)"
     rf"(?: for| in| of)?(?: the)? (?:{'|'.join(REGIONS)})(?:ern)?\b",
@@ -83,7 +92,11 @@ _NOT_REGION = re.compile(
 )
 _RANKS = re.compile(
     r"\brank\w*\b.*\bregions?\b|\b(?:which|what) regions?\b|\b(?:best|worst|top|bottom|strongest"
-    r"|weakest|biggest|smallest)[ -](?:\w+ )?regions?\b|\bregions? (?:with|had|has|have) the\b",
+    r"|weakest|biggest|smallest)[ -](?:\w+ )?regions?\b|\bregions? (?:with|had|has|have) the\b"
+    r"|\b(?:which|what) (?:part|area|corner) of (?:the|our) (?:country|business"
+    r"|company|market|map)\b"
+    r"|\b(?:where|who)\b.*\b(?:most|least|fewest|highest|lowest|best|worst|biggest|smallest"
+    r"|strongest|weakest|greatest)\b",
     re.IGNORECASE,
 )
 # "Lost the most customers" ranks a count. It does not ask how a measure changed.
@@ -139,7 +152,13 @@ class Asked:
         metric = asked_metric(self.question)
         if metric:
             lines += [f"metric is {metric.label}", f"kind is {metric.kind}"]
-        return "Code read this from the question: " + ", ".join(lines) + "."
+        found = "Code read this from the question: " + ", ".join(lines) + "."
+        if _RANKS.search(self.question):
+            found += (
+                " Return every region for every month, with ORDER BY period and no LIMIT. "
+                "Code finds which region changed the most."
+            )
+        return found
 
 
 def read_question(question: str, months: Pair) -> Asked:
@@ -149,11 +168,21 @@ def read_question(question: str, months: Pair) -> Asked:
     def refused(why: str) -> Asked:
         return Asked(question, refusal=why)
 
+    region = misspelled_region(question)
+    if region:
+        word, name = region
+        return refused(f"There is no region {word}. If you mean {name}, ask again with {name}.")
+    word = unclear_month(question)
+    if word:
+        return refused(f"There is no month {word}. Name the month you mean.")
+    question = respelled(question)
     text = with_plain_months(question)
     mentions = _read_mentions(text, last)
     if _FORECAST.search(question) or (_NEXT_MONTH.search(question) and not mentions):
         return refused("This app shows what happened. It does not forecast.")
-    if asks_for_a_longer_period(question):
+    if asks_for_a_longer_period(question) or (
+        _SEASON.search(question) and (not mentions or _WITH_A_SEASON.search(question))
+    ):
         return refused(
             "This app compares single months, not days, weeks, quarters, whole years or runs of "
             f"months. Ask about one month, such as {month_name(last)}."
@@ -165,10 +194,6 @@ def read_question(question: str, months: Pair) -> Asked:
             "This app does not rank regions. It shows how much each region changed between two "
             "months. Ask about one region, or how a measure changed in all regions."
         )
-    for word in _WORD.findall(question):
-        if word.lower() in _SLIPS:
-            name = _SLIPS[word.lower()]
-            return refused(f"There is no region {word}. If you mean {name}, ask again with {name}.")
     regions = {name.capitalize() for name in _REGION.findall(question)}
     if _NOT_REGION.search(question) or 1 < len(regions) < len(REGIONS):
         return refused(
@@ -226,7 +251,7 @@ def _read_mentions(text: str, last: str) -> list[_Mention]:
     shared = alone.pop() if len(alone) == 1 and not _COMPARES.search(text) else None
     mentions: list[_Mention] = []
     for index, (start, end, month, year) in enumerate(found):
-        years = {year} if year else _years(index, found, last, shared)
+        years = {year} if year else _years(index, found, last, shared, text)
         periods = frozenset(f"{one}-{month:02d}" for one in years)
         periods = frozenset(one for one in periods if one <= last) or periods
         if not any(periods & earlier.periods for earlier in mentions):
@@ -234,13 +259,17 @@ def _read_mentions(text: str, last: str) -> list[_Mention]:
     return mentions
 
 
-def _years(index: int, found: list, last: str, shared: int | None) -> set[int]:
+def _years(index: int, found: list, last: str, shared: int | None, text: str) -> set[int]:
     """The years a month can belong to when it is named without one."""
     month = found[index][2]
     usual = int(last[:4]) - (month > int(last[5:]))
     if any(other[2] == month and other[3] for other in found):
         return {usual}  # "March against March 2025"
     for other in found[index + 1 :]:
+        if other[3] and _COMPARES.search(text[found[index][1] : other[0]]):
+            # A month without a year is its latest one: "January against October 2025".
+            later = month <= other[2] and f"{other[3] + 1}-{month:02d}" <= last
+            return {other[3] + later}
         if other[3]:  # "Jan and Feb 2026", "December to February 2026"
             return {other[3], other[3] - 1} if month > other[2] else {other[3]}
     for other in reversed(found[:index]):
@@ -256,6 +285,8 @@ def _adds_up(text: str, mentions: list[_Mention]) -> bool:
     if len(mentions) != 2:
         return False
     if _TOTAL.search(text):
+        return True
+    if _AS_ONE.search(text) or (_TOGETHER.search(text) and not _CHANGE.search(text)):
         return True
     between = text[mentions[0].end : mentions[1].start]
     opens = re.search(r"\bbetween (?:the )?$", text[: mentions[0].start], re.IGNORECASE)
@@ -276,6 +307,9 @@ def _pairs(text: str, mentions: list[_Mention], last: str) -> frozenset[Pair]:
 
     if len(mentions) == 1:
         mention = mentions[0]
+        since = {(last, period) for period in mention.periods if period != last}
+        if since and _SINCE.search(text[: mention.start]):
+            return frozenset(since)  # from that month until now
         pairs = {(focus, previous(focus, back)) for focus in mention.periods}
         if back == 12 and re.match(r"\W*(?:of )?last y(?:ea)?r\b", text[mention.end :], re.I):
             # "March last year" can be the month asked about.

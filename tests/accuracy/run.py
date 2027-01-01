@@ -1,7 +1,7 @@
 """Measures how often the real model and database answer the question that was asked.
 
 Run with: uv run python -m tests.accuracy.run practice
-      or: uv run python -m tests.accuracy.run exam
+      or: variety, seen or exam in place of practice
 
 Right means: the measure, region and both months that were asked for, with both values equal to
 the seeded generator's. Or, when the table cannot answer, a plain "not covered". A wrong number
@@ -19,6 +19,7 @@ from backend.main import build_service
 from backend.settings import load_settings
 from db.generate import generate_rows
 from tests.accuracy.questions import CHURN, EXAM, PRACTICE, REFUND_RATE
+from tests.accuracy.variety import SEEN, VARIETY
 
 TARGET = 0.9
 
@@ -69,7 +70,7 @@ def judge(service, held, case, number):
 
 
 def main(name: str) -> int:
-    cases = {"practice": PRACTICE, "exam": EXAM}[name]
+    cases = {"practice": PRACTICE, "exam": EXAM, "variety": VARIETY, "seen": SEEN}[name]
     logging.disable(logging.WARNING)
     settings = load_settings()
     service = build_service(settings)
