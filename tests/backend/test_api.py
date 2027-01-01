@@ -582,3 +582,12 @@ def test_a_bare_month_means_the_most_recent_covered_one():
     prompt = planner_prompt("{{MONTHS}}", ("2025-04", "2026-03"))
     assert "March = 2026-03" in prompt and "April = 2025-04" in prompt
     assert all(PERIOD.fullmatch(item.split(" = ")[1]) for item in prompt.split(", "))
+
+
+def test_half_an_emoji_gets_a_plain_refusal(caplog):
+    """JSON can carry half of a pair, which cannot be sent back. It used to end in a bare 500."""
+    body = '{"question": "\\ud800 private words", "session_id": "s"}'
+    headers = {"Content-Type": "application/json"}
+    response = App().http.post("/api/ask", content=body, headers=headers)
+    assert_error(response, 422, "invalid_question", "? private words")
+    assert "private words" not in caplog.text

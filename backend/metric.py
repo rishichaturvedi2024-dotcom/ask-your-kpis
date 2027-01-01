@@ -257,14 +257,59 @@ def mentions(label: str) -> list[frozenset[str]]:
 # Words that can ask for a ratio. Without one, a question about revenue wants the revenue itself.
 _ASKS_RATIO = re.compile(
     r"\b(?:average|avg|mean|typical|per|each|every|rate|ratio|percent(?:age)?|share|cost|costs"
-    r"|aov|cac|basket|churn)\b|%",
+    r"|aov|cac|basket|churn|part of|portion|proportion|fraction)\b|%",
     re.IGNORECASE,
 )
 
 
+# Everyday wording for a measure, replaced by the measure's own name. Tried in order.
+_PEOPLE = r"(?:customers?|clients?|buyers?|shoppers?|people|accounts?)"
+_FEW = r"(?: [\w']+){0,3}"
+_EVERYDAY: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(rf"\b(?:{pattern})\b", re.IGNORECASE), f" {name} ")
+    for pattern, name in (
+        # Money going back, before money coming in
+        (rf"money back|reimburse\w*"
+         rf"|(?:g[ia]ve|given|giving|pay|paid|paying|sent|send|went|go|goes|hand|handed)"
+         rf"{_FEW} back(?: out)?(?: to{_FEW} {_PEOPLE})?"
+         rf"|return(?:ed|ing)?{_FEW} money(?: to {_PEOPLE})?", "refunds"),
+        (rf"(?:cost|costs|pay|paid|spend|spent){_FEW}{_FEW} (?:win|get|gain|land|acquire|attract)"
+         rf"{_FEW} new {_PEOPLE}|(?:marketing|ad|advertising) (?:spend|spending|costs?) per new"
+         rf" {_PEOPLE}|(?:winning|getting|acquiring) a new {_PEOPLE}", "cost per new customer"),
+        # Customers who come, who go and who stay
+        (rf"(?:new|first[- ]time|newly won) {_PEOPLE}|{_PEOPLE}{_FEW} (?:join\w*|sign\w* up)"
+         rf"|{_PEOPLE}{_FEW} for the first time|sign(?:ed|ing)? ups?|customer acquisition(?! cost)"
+         rf"|(?:win|won|gain|gained|gaining|attract|attracted|acquire|acquired){_FEW} {_PEOPLE}",
+         "new customers"),
+        (rf"(?:lose|loses|losing|lost){_FEW} {_PEOPLE}"
+         rf"|{_PEOPLE}{_FEW} (?:(?<!were )(?<!are )left|leav\w+|quit\w*|cancel\w*|lost"
+         rf"|walk\w* away|walk\w* out|go elsewhere|went elsewhere|stop\w* (?:buying|ordering))",
+         "churned customers"),
+        (rf"active {_PEOPLE}|{_PEOPLE}{_FEW} (?:still|currently) active", "active customers"),
+        # Orders, spend and revenue
+        (r"purchases?|transactions?", "orders"),
+        (r"(?:our |the )?(?:ads?|adverts?|campaigns?|promotions?)(?: (?:spend|spending|costs?"
+         r"|budget))?", "marketing spend"),
+        (rf"takings|income|earnings|(?:how much|money){_FEW} (?:earn\w*|make|made|took|take|taken"
+         rf"|bring in|brought in|c[ao]me in|coming in)", "revenue"),
+        (r"clients?|buyers?|shoppers?", "customers"),
+    )
+)  # fmt: skip
+# "Refunds to customers" is not a question about how many customers there are.
+_ASIDE = re.compile(r"\b(?:to|from|by|for|with)(?: (?:our|the|these))? customers\b", re.IGNORECASE)
+
+
+def _in_own_words(question: str) -> str:
+    """The question with everyday wording replaced by the names of the measures."""
+    question = question.replace("_", " ").replace("\u2019", "'")
+    for pattern, name in _EVERYDAY:
+        question = pattern.sub(name, question)
+    return _ASIDE.sub(" ", " ".join(question.split()))
+
+
 def asked_metric(question: str) -> Metric | None:
     """The one measure the question plainly names, or None when the wording leaves it open."""
-    question = question.replace("_", " ")
+    question = _in_own_words(question)
     if _NOT_HELD.search(question):
         return None
     for pattern, (column, per) in _RATIO_NAMES:
@@ -278,7 +323,7 @@ def asked_metric(question: str) -> Metric | None:
 
 def fits_question(question: str, metric: Metric) -> bool:
     """False when the question names other measures than the one the SQL returns."""
-    question = question.replace("_", " ")
+    question = _in_own_words(question)
     for pattern, pair in _RATIO_NAMES:
         if pattern.search(question):
             return pair == (metric.column, metric.per)
