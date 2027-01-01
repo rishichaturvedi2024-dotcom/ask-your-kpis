@@ -1,6 +1,8 @@
 """The fixed rules that take the place of a model in the online demo."""
 
+import json
 from itertools import product
+from pathlib import Path
 
 import pytest
 
@@ -185,6 +187,37 @@ def test_a_question_about_a_part_is_not_answered_with_the_total(service, questio
 )
 def test_small_talk_beside_a_measure_still_gets_an_answer(service, question):
     assert service.ask(question, question[:60]).kind == "answer"
+
+
+def test_a_third_testers_questions_are_never_answered_wrongly(service):
+    """All 160 were asked once before the reader was changed with them: 136 were right."""
+    ratios = {
+        "average_order_value": "revenue/orders",
+        "churn_rate": "churned_customers/active_customers",
+        "cost_per_new_customer": "marketing_spend/new_customers",
+        "refund_rate": "refunds/revenue",
+    }
+    path = Path(__file__).with_name("fresh_questions.json")
+    wrong, answered = [], 0
+    for number, case in enumerate(json.loads(path.read_text(encoding="utf-8"))):
+        facts = service.ask(case["q"], f"fresh-{number}").facts
+        if facts is None:
+            continue
+        metric = METRICS[facts.metric]
+        column = f"{metric.column}/{metric.per}" if metric.per else metric.column
+        found = (column, facts.region, facts.focus.period, facts.baseline.period)
+        wanted = (
+            ratios.get(case.get("measure"), case.get("measure")),
+            case.get("region"),
+            case.get("focus"),
+            case.get("base"),
+        )
+        if found == wanted:
+            answered += 1
+        else:
+            wrong.append(case["q"])
+    assert wrong == []
+    assert answered >= 79
 
 
 def test_the_known_questions_are_never_answered_wrongly(service):

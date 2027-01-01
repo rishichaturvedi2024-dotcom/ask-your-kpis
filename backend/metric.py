@@ -186,7 +186,8 @@ _MENTIONS: tuple[tuple[re.Pattern[str], frozenset[str]], ...] = tuple(
     for pattern, columns in (
         (r"revenues?|turnover|top[- ]line|order value", {"revenue"}),
         (r"sales", {"revenue", "orders"}),
-        (r"new customers?|sign-?ups?|acquisitions?|customers acquired", {"new_customers"}),
+        (r"new customers?|newly (?:acquired|won|signed) customers?|sign-?ups?|acquisitions?"
+         r"|customers acquired", {"new_customers"}),
         (r"active customers?", {"active_customers"}),
         (r"(?:customers? )?churn(?:ed)?(?: customers?)?|(?:lost|departed) customers?"
          r"|customers? lost|customers? who left"
@@ -322,6 +323,10 @@ _EVERYDAY: tuple[tuple[re.Pattern[str], str], ...] = tuple(
          rf" (?:win|get|gain|land|acquire|attract)"
          rf"{_FEW} new {_PEOPLE}|(?:marketing|ad|advertising) (?:spend|spending|costs?) per new"
          rf" {_PEOPLE}|(?:winning|getting|acquiring) a new {_PEOPLE}", "cost per new customer"),
+        (rf"(?:expensive|costly|pricey|cheap|cheaper|dear|dearer) (?:for us )?to (?:win|get"
+         rf"|gain|land"
+         rf"|acquire|attract)(?: an?| our| more)? new {_PEOPLE}"
+         rf"|(?:each|every|a|one) new {_PEOPLE} costs?(?: us)?", "cost per new customer"),
         (rf"total order value|value of (?:all |our |the )*orders"
          rf"|(?:customer|client|shopper) (?:spend|spending)(?! on)"
          rf"|{_PEOPLE} (?:\w+ )?(?:spend|spent|spending)(?! on)", "revenue"),

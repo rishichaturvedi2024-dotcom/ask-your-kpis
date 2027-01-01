@@ -85,6 +85,7 @@ _SHORT = re.compile(
 _OWN_DAYS = re.compile(
     r"\bi(?:'m|'ve)?\b(?: \w+){0,3} (?:on leave|leave|on holiday|on vacation|away|off|sick|ill)"
     r"(?: for)?(?: the)?(?: last| past)? [\w-]+ (?:days?|weeks?)\b"
+    r"|\b(?:need|want)\w* (?:it|this|them|that) (?:\w+ )?by (?:the )?end of (?:the )?(?:day|week)\b"
     r"|\b(?:ask\w*|question|call|meeting|busy)\b(?: [\w']+){0,4} today\b",
     re.IGNORECASE,
 )

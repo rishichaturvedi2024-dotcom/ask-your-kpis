@@ -100,7 +100,9 @@ _SINCE = re.compile(r"\bsince(?: the)?(?: end of| start of| beginning of)? $", r
 _PART_OF_THE_CUSTOMERS = re.compile(
     r"\b(?:revenue|sales|turnover|takings|income|orders|purchases|refunds|order value|aov"
     r"|refund rate)(?: \w+)? (?:from|by|to|of|for|among)"
-    r" (?:our |the )?(?:new|existing|returning|repeat|active|lost|old|loyal) (?:customers"
+    r" (?:our |the )?(?:new|existing|returning|repeat|active|lost|old|loyal"
+    r"|first[ -]time) (?:customers|clients|buyers|shoppers)\b"
+    r"|\b(?:been|was|were|stayed) with us\b|\blong[ -](?:standing|term|time) (?:customers"
     r"|clients)\b"
     r"|\bcustomers\b(?: \w+)? (?:c[ao]me|coming|won|returned|reactivated)\b"
     r"(?! (?:to|in|from|by)\b)"
@@ -192,6 +194,7 @@ _VAGUE_BASELINE = re.compile(
 )
 _GROWTH_OF_GROWTH = re.compile(
     r"\bgrowth (?:change|slow|speed|accelerate|decelerate)\w*\b|\bthe growth of\b"
+    r"|\b(?:revenue|sales|gross|net|dollar|money|order) churn\b"
     r"|\bchurn\w* in (?:the|their) first (?:month|week|year)\b",
     re.IGNORECASE,
 )
@@ -364,7 +367,9 @@ def read_question(question: str, months: Pair) -> Asked:
     if _VAGUE_BASELINE.search(question):
         return refused("Name the month to compare with, such as the month before.")
     if _GROWTH_OF_GROWTH.search(question):
-        return refused("Ask how the measure itself changed: the table holds no growth rates.")
+        return refused(
+            "The table holds monthly totals and customer churn, not growth or other churn."
+        )
     if _SOME_REGION.search(question) and not _REGION.search(question):
         return refused("Name the region you mean: North, South, East or West.")
     if corrects_itself(question):

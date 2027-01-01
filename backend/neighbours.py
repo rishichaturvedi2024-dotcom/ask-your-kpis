@@ -28,7 +28,7 @@ _ANYWHERE = """
 _BEFORE = frozenset(
     _ANYWHERE
     + """
-    average avg yoy mom come coming affect affected affecting acquiring ask asked asking behind
+    average avg yoy mom who come coming affect affected affecting acquiring ask asked asking behind
     boost boosted bring
     brought caused cause causing change changed changes changing check checking cut decline decrease
     decreased decreasing describe dip drag dragged drive driving drop dropped dropping drove explain
@@ -58,7 +58,7 @@ _AFTER = frozenset(
     gone goin got grew grow growing grown grows growth halved happen happened happening hold held
     improve improved improving increase increased increases increasing joined jump jumped jumping
     leave leaving left let level levels losses lost low lower high higher marched max measure
-    metric move moved movement moves moving number numbers peak peaked perform performance
+    metric move moved movement moves moving number numbers peak peaked perform placed performance
     performed performing picked pick plummet plummeted plunge plunged quit rate react reacted
     rebound rebounded recover recovered recovering remain remained report reps result rise risen
     rises rising rocket rose run sag sank shift shifted shoot shot show showed shrank shrink shrunk

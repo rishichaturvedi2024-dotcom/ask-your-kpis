@@ -75,7 +75,8 @@ _MISTYPED = mistyped(
 # Read only in "which region changed the most". "The best month" is another question.
 _MOST = frozenset("most least biggest largest smallest highest lowest fewest greatest".split())
 _SET_PHRASE = re.compile(
-    r"\b(?:the deal (?:with|here)|real quick(?:ly)?|(?<!of the )(?:four|4) regions)\b",
+    r"\b(?:the deal (?:with|here)|real quick(?:ly)?|(?<!of the )(?:four|4) regions"
+    r"|brand(?=[ -]new)|through the roof)\b",
     re.IGNORECASE,
 )
 # "Orders in N" must not become orders everywhere.
