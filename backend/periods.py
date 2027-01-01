@@ -20,17 +20,17 @@ _SHARE = re.compile(
     r"|\b(?:a|one|three)[ -]quarters? of (?!(?:(?:the|this|last|a) )?(?:year|20\d\d))",
     re.IGNORECASE,
 )
-_A_QUARTER = re.compile(r"\b(?:a|one) quarter\b", re.IGNORECASE)
+_A_QUARTER = re.compile(r"\b(?:a|one)[ -]quarter\b", re.IGNORECASE)
 
 # 2026, FY26, '26 and "year", but not $2026, 2,026 or 2026.50.
 _YEAR = re.compile(
     r"(?<![\d$])(?<!\d[.,])20[1-3]\d(?!\w|[.,]\d)|\bfy ?\d\d\b|(?<!\w)['’]2\d\b"
-    r"|\b(?:years?|yearly|annual(?:ly)?|ytd)\b",
+    r"|\b(?:years?|yrs?|yearly|annual(?:ly)?|ytd)\b",
     re.IGNORECASE,
 )
 # These compare one month with the same month a year earlier.
 _YEAR_APART = re.compile(
-    r"\byear[ -](?:over|on)[ -]year\b|\b(?:a|one) year (?:ago|earlier|before)\b", re.IGNORECASE
+    r"\byear[ -](?:over|on)[ -]year\b|\b(?:a|one|1) year (?:ago|earlier|before)\b", re.IGNORECASE
 )
 # 2026-03, 03/2026, "month 3" and "last month".
 _OTHER_MONTH = re.compile(
@@ -39,13 +39,13 @@ _OTHER_MONTH = re.compile(
     r"|\b(?:this|last|latest|past|previous|current|same|most recent) month\b",
     re.IGNORECASE,
 )
-# "May" and "march" as verbs: "may have dropped", "may I see", "why may orders", "march on".
-# "Did May have" and "is March on par" are months.
+# "May" and "march" as verbs: "may have dropped", "may I see", "why may orders", "march on in".
+# "Did May have", "May has" and "is March ahead of" are months.
 _VERB = re.compile(
     r"(?<!did )(?<!does )(?<!is )(?<!was )(?<!in )"
-    r"\bmay (?:have|has|be|not|also|i|we|you|they|it|explain|account)\b"
+    r"\bmay (?:have|be|not|also(?! has)|i|we|you|they|it|explain|account)\b"
     r"|\b(?:why|how|what|who|which) (?-i:may)\b(?! 20\d\d)"
-    r"|\bmarch (?:on(?! (?:par|march|last|20))|ahead|upwards?|downwards?)\b",
+    r"|\bmarch (?:on|ahead|upwards?|downwards?) in\b",
     re.IGNORECASE,
 )
 _WORD = re.compile(r"[^\W\d_]+")
