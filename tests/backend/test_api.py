@@ -279,6 +279,18 @@ def test_not_covered_says_what_the_table_holds():
     assert body["facts"] is None and body["sql"] is None and body["rows"] == []
 
 
+def test_the_model_may_not_deny_a_measure_the_table_holds():
+    app = App(not_covered("The table does not hold churn data"), plan(), draft())
+    body = app.ask().json()
+    assert body["kind"] == "answer"
+    assert "the table holds that measure" in app.llm.calls[1]["user"]
+
+
+def test_a_denial_repeated_is_still_a_plain_refusal():
+    denial = not_covered("The table does not hold churn data")
+    assert App(denial, denial).ask().json()["kind"] == "not_covered"
+
+
 @pytest.mark.parametrize("reason", [None, "", "The price was $45", "It doubled", "x" * 300])
 def test_a_not_covered_reason_cannot_carry_a_figure(reason):
     message = App(not_covered(reason)).ask().json()["message"]

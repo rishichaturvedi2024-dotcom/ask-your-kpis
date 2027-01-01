@@ -2,7 +2,7 @@ import pytest
 import sqlglot
 
 from backend.errors import Rejected
-from backend.metric import KNOWN_RATIOS, asked_metric, check_label, read_metric
+from backend.metric import KNOWN_RATIOS, asked_metric, check_label, denies_a_measure, read_metric
 
 
 def read(value, kind="sum"):
@@ -158,3 +158,19 @@ def test_the_measure_is_read_only_when_it_is_plain(question, label):
 def test_a_measure_divided_by_itself_gets_a_usable_correction():
     with pytest.raises(Rejected, match=r"Orders is a plain total.*value to SUM\(orders\)"):
         read("SUM(orders) / NULLIF(SUM(orders), 0)", "ratio")
+
+
+@pytest.mark.parametrize(
+    ("reason", "false"),
+    [
+        ("The table does not hold churn data.", True),
+        ("There isn't any refund information", True),
+        ("No revenue figures are available", True),
+        ("The table does not hold revenue by country", False),
+        ("It does not hold profit or revenue forecasts", False),
+        ("The table does not hold staff numbers", False),
+        ("Revenue is held by region and month", False),
+    ],
+)
+def test_a_false_denial_is_recognised(reason, false):
+    assert denies_a_measure(reason) is false
