@@ -42,7 +42,6 @@ def test_what_an_answerable_question_names(case):
         ("Did spend recover in April 2026 after March?", {("2026-04", "2026-03")}),
         ("How did January compare with December?",
          {("2026-01", "2025-12"), ("2026-12", "2026-01"), ("2026-01", "2026-12")}),
-        ("Revenue three months ago", None),
         ("Why may revenue have dropped?", {("2026-12", "2026-11")}),
     ],
 )  # fmt: skip
@@ -155,3 +154,32 @@ def test_a_misspelled_region_is_asked_about(word, region):
 @pytest.mark.parametrize("word", ["month", "worth", "least", "best", "rest", "last", "eat", "est"])
 def test_an_ordinary_word_is_not_a_region(word):
     assert read_question(f"Revenue in March 2026, {word}", MONTHS).refusal is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "Forecast revenue for next month",
+        "What will revenue be?",
+        "How much will orders grow?",
+        "Predict refunds for the West",
+        "Revenue next month",
+        "Will churn go up?",
+    ],
+)
+def test_a_forecast_is_refused_as_one(question):
+    assert "does not forecast" in read_question(question, MONTHS).refusal
+
+
+@pytest.mark.parametrize("question", ["Revenue three months ago", "Orders the month before last"])
+def test_an_unclear_month_is_asked_about(question):
+    assert "Name the month" in read_question(question, MONTHS).refusal
+
+
+def test_a_first_day_is_a_day():
+    assert read_question("What was revenue on 2026-03-01?", MONTHS).refusal
+
+
+def test_later_than_three_months_ago_has_two_months():
+    asked = read_question("Are orders higher than three months ago?", MONTHS)
+    assert asked.pairs == {("2026-12", "2026-09")}

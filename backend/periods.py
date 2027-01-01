@@ -70,7 +70,7 @@ _SHORT = re.compile(
     r"|thurs|fri|satur|sun)days?)\b|\b(?<!these )(?<!to )days?\b(?! to day)"
     rf"|(?<![\d.,/$-]){_DAY}(?:st|nd|rd|th)?(?: of)? {MONTH_NAME}\b"
     rf"|\b{MONTH_NAME}\.? (?:the )?{_DAY}(?:st|nd|rd|th)?\b(?![/-])"
-    r"|\b20\d\d-(?:0[1-9]|1[0-2])-(?!01\b)\d\d\b",
+    r"|\b20\d\d-(?:0[1-9]|1[0-2])-\d\d\b",
     re.IGNORECASE,
 )
 

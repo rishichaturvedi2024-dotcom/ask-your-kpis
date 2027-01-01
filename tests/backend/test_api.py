@@ -501,8 +501,15 @@ def test_a_followup_must_ask_about_another_measure():
     assert app.ask().json()["followup"] is None
 
 
-def test_a_followup_plan_must_answer_its_own_question():
-    app = App(plan(), draft(followup="How did orders change in April 2026?"), orders_plan())
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How did orders change in April 2026?",  # the plan is for another month
+        "How did new customers change in March 2026?",  # the plan is for another measure
+    ],
+)
+def test_a_followup_plan_must_answer_its_own_question(question):
+    app = App(plan(), draft(followup=question), orders_plan())
     assert app.ask().json()["followup"] is None
 
 

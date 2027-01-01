@@ -88,7 +88,7 @@ Tests that need MySQL skip themselves when it is not running.
 
 - It compares one month with one other month. It does not answer for weeks, quarters, whole years, runs of months or forecasts. It does not rank regions or compare two regions.
 - Code rejects any number in a hypothesis that is not in the facts. Each number must belong to a region and a measure that its sentence names, and text about a third month is refused. Directions are read only in simple wording, such as "orders in West fell". A wrong direction in other wording can still get through. A correct hypothesis may be refused; the numbers still show.
-- With the default model, the app answered 56 of 56 exam questions on 1 January 2027, up from 41 before code checked each plan against the question. A second set of 50, written without seeing ours, scored 49. No wrong number was shown in either. The one miss has since been fixed. A model can answer differently another time.
+- With the default model, the app got 55 of 56 exam questions right on 1 January 2027, up from 41 before code checked each plan against the question. A second set of 50, written without seeing ours, scored 49. No wrong number was shown in either. That miss has since been fixed; the exam miss is an error message. A model can answer differently another time.
 
 ## More
 

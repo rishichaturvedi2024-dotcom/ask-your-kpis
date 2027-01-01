@@ -161,13 +161,18 @@ _CAUSE = re.compile(
 )
 
 
+# A hedge counts only for its own part of the sentence.
+_CLAUSE = re.compile(r";|, (?:which|while|so)\b|,? \b(?:and|but)\b", re.IGNORECASE)
+
+
 def check_caution(text: str) -> str | None:
     """Return why the text is refused when it states facts or a cause instead of a guess."""
     sentences = _SENTENCE.split(text.strip())
     if len(sentences) > 2:
         return "it must be at most two sentences"
-    if any(_CAUSE.search(one) and not _CAUTION.search(one) for one in sentences):
-        return 'it states a cause as certain; use "may", "might" or "could" in that sentence'
+    parts = [part for one in sentences for part in _CLAUSE.split(one)]
+    if any(_CAUSE.search(part) and not _CAUTION.search(part) for part in parts):
+        return 'it states a cause as certain; put "may", "might" or "could" right before it'
     if _CAUTION.search(text):
         return None
     return 'it must suggest a possible reason, not repeat the facts; use "may", "might" or "could"'
@@ -214,7 +219,7 @@ def check_moves(text: str, facts: Facts) -> str | None:
                 continue  # it may be about a region whose line the facts do not hold
             if held and not any(_agrees(match, item) for *_, item in held):
                 return f'"{_quote(match)}" is wrong: the facts show that {_moved(*held[0])}'
-            if not held and match["share"]:
+            if not held:
                 name = f"{own[0][0]} in {region}"
                 return f'"{_quote(match)}" is wrong: the facts hold no figure for {name}'
         problem = (
@@ -296,6 +301,8 @@ def _bare_regions(sentence: str, facts: Facts) -> str | None:
         return None  # it may be about the other measure
     for match in _BARE_REGION.finditer(sentence):
         region = (match["region"] or "").capitalize()
+        if facts.region and region != facts.region:
+            return f'"{_quote(match)}" is not in the facts, which hold only {facts.region}'
         rose = match["rose"] or match["all_rose"]
         for item in facts.by_segment:
             if region in ("", item.segment) and not (item.delta > 0 if rose else item.delta < 0):

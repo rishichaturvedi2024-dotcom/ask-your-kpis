@@ -246,3 +246,11 @@ def test_rows_outside_the_region_are_refused():
     values = {"2026-02": {"East": 1}, "2026-03": {"East": 1}}
     with pytest.raises(Rejected, match="West"):
         build_facts(plan(region="West"), REVENUE, rows(values), measures(TWO))
+
+
+def test_a_month_missing_from_the_table_is_not_a_gap_in_the_trend():
+    data = {"2026-01": TWO["2026-02"]} | TWO
+    del data["2026-02"]
+    jump = plan(baseline_period="2026-01")
+    with pytest.raises(Rejected, match="no complete data for 2026-02"):
+        build_facts(jump, REVENUE, rows(data), measures(data))

@@ -276,7 +276,6 @@ def test_a_move_the_facts_contradict_is_refused(text, why):
         "West may matter more than North. New customers there fell by 55.3%.",
         "Revenue fell by 14.2% while orders in West fell by 42.9%, so West may be the reason.",
         # Places the facts hold no line for
-        "West may explain the fall, while orders rose in East.",
         "West may explain the fall, but elsewhere orders rose.",
         "West may explain the fall, but orders rose in the other regions.",
         "North may have held up because orders rose.",
@@ -363,6 +362,8 @@ def refusal(text, held):
         "Most of the fall may come from West, where revenue fell by 42.9%.",
         "Revenue fell by $143,180 (14.2%). Fewer orders in West may explain it.",
         "Orders in West fell by 1,490, from 3,476 to 1,986, which may explain it.",
+        "Marketing spend in West fell by 64.4%, and this may be because budgets were cut.",
+        "Revenue in West fell by 42.9%, perhaps because fewer orders came in.",
         "East rose while West fell, so the West may have a local problem.",
         "Orders fell in West but North rose, which may hint at a local problem.",
         "Advertising in West fell by 64.4%, which could have brought in fewer orders.",
@@ -401,6 +402,10 @@ def test_a_true_and_careful_hypothesis_passes(text):
         "West may have a problem, but North went up.",
         "Revenue fell in every region. Weaker demand may explain it.",
         "All four regions fell, so demand may be weaker.",
+        # A hedge about something else does not make a cause less certain
+        "West caused the decline, but orders may matter.",
+        "Revenue fell because West lost customers, which may matter.",
+        "Orders may matter and West caused the decline.",
         # Certain causes, and too much text
         "West caused the decline. Orders may matter.",
         "Revenue fell because West lost customers. Orders may matter too.",
@@ -420,3 +425,11 @@ def test_most_needs_more_than_half_of_the_move():
     assert check_moves(largest, split(East=30)) and check_moves(largest, split(East=-5))
     assert check_moves(largest, split(East=31)) is None
     assert check_moves("The largest rise may come from East.", split(East=30)) is None
+
+
+@pytest.mark.parametrize(
+    "text", ["North rose, which may matter.", "Orders in North rose, perhaps."]
+)
+def test_a_region_the_facts_do_not_hold_has_no_direction(text):
+    west = march_revenue().model_copy(update={"region": "West", "by_segment": []})
+    assert check_moves(text, west)

@@ -49,9 +49,9 @@ def judge(service, held, case, number):
         # A session of its own each time, so the limit per session does not end the run.
         answer = service.ask(question, f"accuracy-{number}")
     except AppError as error:
-        return ("right" if measure is None and error.code == "unsafe_sql" else "failed"), error.code
+        return "failed", error.code
     facts = answer.facts
-    if facts is None:
+    if answer.kind == "not_covered":
         return ("right" if measure is None else "wrongly refused"), answer.message
     seen = (
         f"{facts.metric}, {facts.region or 'all'}, {facts.focus.period} against "

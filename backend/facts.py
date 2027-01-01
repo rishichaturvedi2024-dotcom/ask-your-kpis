@@ -146,7 +146,8 @@ def _verify(
 ) -> None:
     """Every value of every month must match our own query for the same columns."""
     regions = {plan.region} if plan.region else set(REGIONS)
-    for period in sorted(table.keys() | {row["period"] for row in measures}):
+    periods = table.keys() | {row["period"] for row in measures}
+    for period in _every_month(min(periods), max(periods)):
         held = [row["region"] for row in measures if row["period"] == period]
         if len(held) != len(regions) or set(held) != regions:
             raise Rejected(f"the table has no complete data for {period}")
@@ -157,6 +158,11 @@ def _verify(
                     f"the values are not {metric.label} for {period}; select the plain SUM and "
                     "filter only on month and region"
                 )
+
+
+def _every_month(first: str, last: str) -> list[str]:
+    start, end = (int(period[:4]) * 12 + int(period[5:]) - 1 for period in (first, last))
+    return [f"{index // 12}-{index % 12 + 1:02d}" for index in range(start, end + 1)]
 
 
 def _expected(

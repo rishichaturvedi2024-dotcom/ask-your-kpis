@@ -36,6 +36,13 @@ _NUMBERS = "one two three four five six seven eight nine ten eleven twelve".spli
 _MONTHS_BACK = re.compile(
     rf"\b(\d\d?|{'|'.join(_NUMBERS)}) months? (?:ago|earlier|before|prior|previously)\b", re.I
 )
+_UNCLEAR_MONTH = re.compile(r"\bmonth before last\b(?! month)", re.IGNORECASE)
+_FORECAST = re.compile(
+    r"\b(?:forecast\w*|predict\w*|projections?|projected)\b"
+    r"|\b(?:what|how|where|which|when)\b(?: \w+){0,3} will\b|^\W*will (?!you\b)",
+    re.IGNORECASE,
+)
+_NEXT_MONTH = re.compile(r"\b(?:next|coming|upcoming|following) months?\b", re.IGNORECASE)
 _COMPARES = re.compile(
     r"\b(?:compar\w*|versus|vs|against|than|differ\w*|beat|with)\b|/", re.IGNORECASE
 )
@@ -142,6 +149,10 @@ def read_question(question: str, months: Pair) -> Asked:
     def refused(why: str) -> Asked:
         return Asked(question, refusal=why)
 
+    text = with_plain_months(question)
+    mentions = _read_mentions(text, last)
+    if _FORECAST.search(question) or (_NEXT_MONTH.search(question) and not mentions):
+        return refused("This app shows what happened. It does not forecast.")
     if asks_for_a_longer_period(question):
         return refused(
             "This app compares single months, not days, weeks, quarters, whole years or runs of "
@@ -165,8 +176,10 @@ def read_question(question: str, months: Pair) -> Asked:
             "at a time."
         )
 
-    text = with_plain_months(question)
-    mentions = _read_mentions(text, last)
+    if not mentions and (
+        _UNCLEAR_MONTH.search(text) or (_MONTHS_BACK.search(text) and not _COMPARES.search(text))
+    ):
+        return refused(f"Name the month you mean, such as {month_name(previous(last))}.")
     if len(mentions) > 2 or _adds_up(text, mentions):
         return refused(
             "This app compares two months. It does not add up several. Ask how a measure changed "
@@ -249,7 +262,7 @@ def _adds_up(text: str, mentions: list[_Mention]) -> bool:
     return bool(_SPAN.fullmatch(between) or opens) and not _CHANGE.search(text)
 
 
-def _pairs(text: str, mentions: list[_Mention], last: str) -> frozenset[Pair] | None:
+def _pairs(text: str, mentions: list[_Mention], last: str) -> frozenset[Pair]:
     steps = _MONTHS_BACK.search(text)
     back = 1
     if steps:
@@ -259,8 +272,7 @@ def _pairs(text: str, mentions: list[_Mention], last: str) -> frozenset[Pair] | 
         back = 12
 
     if not mentions:
-        # "Three months ago" on its own may be the month asked about.
-        return None if steps else frozenset({(last, previous(last, back))})
+        return frozenset({(last, previous(last, back))})
 
     if len(mentions) == 1:
         mention = mentions[0]
