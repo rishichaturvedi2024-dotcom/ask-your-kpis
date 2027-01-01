@@ -98,15 +98,19 @@ _YEARS_BACK = re.compile(r"\b(?:two|three|2|3) years (?:ago|back|earlier|before)
 _UP_WITH = re.compile(r"\b(?:end\w*|ma[dk]es?|making) up\b", re.IGNORECASE)
 _SINCE = re.compile(r"\bsince(?: the)?(?: end of| start of| beginning of)? $", re.IGNORECASE)
 _PART_OF_THE_CUSTOMERS = re.compile(
-    r"\b(?:revenue|sales|turnover|takings|income|orders|purchases|refunds)(?: \w+)? (?:from|by"
-    r"|to|of)"
+    r"\b(?:revenue|sales|turnover|takings|income|orders|purchases|refunds|order value|aov"
+    r"|refund rate)(?: \w+)? (?:from|by|to|of|for|among)"
     r" (?:our |the )?(?:new|existing|returning|repeat|active|lost|old|loyal) (?:customers"
-    r"|clients)\b",
+    r"|clients)\b"
+    r"|\bcustomers\b(?: \w+)? (?:c[ao]me|coming|won|returned|reactivated)\b"
+    r"(?! (?:to|in|from|by)\b)"
+    r"|\b(?:returning|repeat|reactivated|won-back) customers\b",
     re.IGNORECASE,
 )
 # "Cancelled orders" are not all orders, and "under budget" needs a budget to compare with.
 _KIND_OF_ORDER = re.compile(
-    r"\b(?:cancell?ed|returned|back|large|big|small|open|pending|unpaid|failed|late|repeat|first"
+    r"\b(?:cancell?ed|returned|back|large|big|small|open|pending|unpaid|failed|late|repeat"
+    r"|first(?:[ -]time)?"
     r"|online|bulk) orders\b"
     r"|\borders (?:\w+ )?(?:were|was|got|been|get) (?:cancell?ed|returned|refunded|delayed|late)\b"
     r"|\border cancell?ations?\b",
@@ -120,7 +124,8 @@ _TARGET = re.compile(
 )
 _OTHER_SPLIT = re.compile(
     r"\b(?:by|per|each|which|every) (?:country|city|state|store|shop|product|category|channel"
-    r"|segment|brand|day|week|hour|person|campaign)\b",
+    r"|segment|brand|day|week|hour|person|campaign|team|office|department|device|website|agent"
+    r"|employee|supplier|industry|age|gender)\b",
     re.IGNORECASE,
 )
 _COUNT_OF_REFUNDS = re.compile(
@@ -134,6 +139,8 @@ _NOT_A_LOOKUP = re.compile(
     r"|\bshould (?:we|i) (?!worry|be worried|be concerned|expect|know|look|read)|\bwhat should\b"
     r"|\bwhat(?:'s| is| are| does)(?: a| an)? (?:good|bad|normal|healthy)\b"
     r"|\bwhat(?:'s| is) an? (?!sudden)|\bwhat (?:does|do)\b.*\bmean\b|\bdefin(?:e|ition)\b"
+    r"|\bhow (?:is|are|was|do|does|did)\b.*\b(?:worked out|calculated?|computed?|measured?)\b"
+    r"|\bwho (?:is|are|was|were|runs|leads|manages|owns) (?:the|our|in|my|head|responsible)\b"
     r"|\bmeaning of\b|\bmy (?:order|refund|money|parcel|package|delivery|account)\b"
     r"|\b(?:have|get|want|need|request) (?:a|my) refund\b|\bin order\?",
     re.IGNORECASE,
@@ -152,7 +159,9 @@ _TOTAL = re.compile(
     r"\b(?:total|sum|summed|altogether|combined|cumulative|added up|add up)\b", re.I
 )
 # "June and July together rise" adds the two. "Move together" does not.
-_AS_ONE = re.compile(r"(?<!move )(?<!moved )(?<!moving )(?<!go )\btogether\b|\bboth months\b", re.I)
+_AS_ONE = re.compile(
+    r"(?<!move )(?<!moved )(?<!moving )(?<!go )(?<!regions )\btogether\b|\bboth months\b", re.I
+)
 _TOGETHER = re.compile(
     rf"\b(?:across|{MONTH_NAME} (?:\+|&)) {MONTH_NAME}\b|\b(?:plus|all told|in all(?! (?:the "
     rf"|four |our )*regions?)|summed up)\b",
@@ -161,14 +170,14 @@ _TOGETHER = re.compile(
 _CHANGE = re.compile(
     r"\b(?:chang\w*|mov\w*|go|went|gone|r[io]se\w*|rising|f[ae]ll\w*|grow\w*|grew|drop\w*|declin\w*"
     r"|increas\w*|decreas\w*|up|down|differ\w*|compar\w*|climb\w*|shr[aiu]nk\w*|jump\w*|slid\w*"
-    r"|improv\w*|worse\w*|dip\w*|recover\w*|rebound\w*|swing|swung|shift\w*|los[et]|gain\w*)\b",
+    r"|improv\w*|worse\w*|dip\w*|recover\w*|rebound\w*|swing|swung|shift\w*|evol\w*|vari(?:ed|ation|ance)|los[et]|gain\w*)\b",
     re.IGNORECASE,
 )
 
 _REGION = re.compile(rf"\b({'|'.join(REGIONS)})(?:ern)?\b", re.IGNORECASE)
 _NOT_REGION = re.compile(
     rf"\b(?:except|excluding|excl\.?|ex|outside|without|besides|apart from|aside from|other than"
-    rf"|but not|not in|not|not including|ignoring|leaving out|omitting|minus|less|bar|non"
+    rf"|but not|not in|not|not including|ignoring|leaving out|omitting|minus|less(?! in)|bar|non"
     rf"|(?:regions?|all|everywhere|everything|country|company) but)"
     rf"[ -](?:for |in |of )?(?:the )?(?:{'|'.join(REGIONS)})(?:ern)?\b",
     re.IGNORECASE,
@@ -482,6 +491,8 @@ def _years(index: int, found: list, last: str, shared: int | None, text: str) ->
         if other[3]:  # "Jan and Feb 2026", "December to February 2026"
             return {other[3], other[3] - 1} if month > other[2] else {other[3]}
     for other in reversed(found[:index]):
+        if other[3] and re.search(r"\bfrom(?: the)? $", text[: found[index][0]], re.IGNORECASE):
+            return {other[3] - (month > other[2])}  # "March 2025, a change from February"
         if other[3]:
             return {other[3], other[3] + 1}
     if not shared and month == 12 and any(other[2] == 1 for other in found[:index]):

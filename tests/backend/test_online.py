@@ -71,6 +71,14 @@ def test_a_very_long_body_is_turned_away_unread(client):
     assert ask(client, "x" * 501).status_code == 422
 
 
+@pytest.mark.parametrize("length", ["0" * 5000, "9" * 5000, "-1", "ten"])
+def test_an_absurd_length_is_turned_away_with_the_apps_own_reply(client, length):
+    reply = client.get("/api/health", headers={"Content-Length": length})
+    assert reply.status_code == 413
+    assert reply.json()["code"] == "invalid_question"
+    assert reply.headers["x-frame-options"] == "DENY"
+
+
 def test_other_sites_get_no_permission_to_read_replies(client):
     reply = ask(client, headers={"Origin": "https://elsewhere.example"})
     assert not [name for name in reply.headers if name.startswith("access-control")]

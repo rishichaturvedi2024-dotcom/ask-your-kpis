@@ -88,7 +88,9 @@ class SafeReplies:
         headers = dict(scope["headers"])
         length = headers.get(b"content-length", b"0")
         # A body of unknown length is refused too: browsers always say how long a question is.
-        if not length.isdigit() or int(length) > MAX_BODY or b"transfer-encoding" in headers:
+        # Python will not read a number of thousands of digits, so those are turned away first.
+        fits = length.isdigit() and len(length) < 10 and int(length) <= MAX_BODY
+        if not fits or b"transfer-encoding" in headers:
             too_long = _error(AppError("invalid_question", status=413))
             await too_long(scope, receive, send_safely)
             return
@@ -156,8 +158,9 @@ def create_app(service: Service, dist: Path = DIST, *, local_only: bool = True) 
 
     @app.post("/api/followups/{followup_id}/run")
     def run_followup(followup_id: str, body: RunRequest) -> Answer:
-        question = service.followup_question(followup_id)
+        question = None
         try:
+            question = service.followup_question(followup_id)
             return service.run_followup(followup_id, body.session_id)
         except AppError as error:
             error.question = question

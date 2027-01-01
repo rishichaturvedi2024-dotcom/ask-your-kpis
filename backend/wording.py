@@ -134,11 +134,16 @@ _LINKS_BACK = re.compile(
 )
 
 
+_LETTER = re.compile(r"\b([NSEW])\.? (?=(?:region|area|side|territory)\b)")
+
+
 def tidy(question: str, last: str) -> str:
     """The same question with plain spaces and quotes, and each month with its year beside it."""
     text = " ".join(_MARKS.sub("", question).split())
     text = text.translate({0x2018: "'", 0x2019: "'", 0x2010: "-", 0x2011: "-", 0x2012: "-",
                            0x2013: "-", 0x2014: " - ", 0x2212: "-"})  # fmt: skip
+    names = {name[0]: name for name in REGIONS}
+    text = _LETTER.sub(lambda match: f"{names[match[1]]} ", text)
     year = int(last[:4])
     text = _RUN_TOGETHER.sub(r"\1-\2", text)
     text = _JOINED_YEAR.sub(r"\1 \2", text)

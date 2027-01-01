@@ -63,6 +63,7 @@ _RUN = re.compile(
     re.IGNORECASE,
 )
 _DAY = r"(?:0?[1-9]|[12]\d|3[01])"
+_AT_AN_HOUR = re.compile(r"\b(?:[01]?\d|2[0-3])(?:[:.][0-5]\d)? ?(?:am|pm)\b", re.IGNORECASE)
 _SHORT = re.compile(
     r"\b(?:weeks?|weekly|weekends?|fortnights?|daily|yesterday|today|tomorrow"
     r"|this (?:morning|afternoon|evening)|tonight|(?:(?<!cyber )mon|tues|wednes|thurs"
@@ -77,6 +78,11 @@ _SHORT = re.compile(
 )
 
 
+_OWN_DAYS = re.compile(
+    r"\b(?:leave|on holiday|vacation|away|off|sick|ill)(?: for)?(?: the)?(?: last| past)? [\w-]+ "
+    r"(?:days?|weeks?)\b|\b(?:ask\w*|question|call|meeting|here|busy)\b(?: [\w']+){0,4} today\b",
+    re.IGNORECASE,
+)
 # "Did Valentine's Day help revenue in February" and "the weekly report says" ask about a month.
 _ASIDE = re.compile(
     r"\b(?:valentine'?s?|mother'?s|father'?s|boxing|bank holiday|labou?r|singles'?|new year'?s) "
@@ -90,7 +96,7 @@ _ASIDE = re.compile(
 def asks_for_a_longer_period(question: str) -> bool:
     """True for days, weeks, quarters and runs of months, or for a year when no month is named."""
     if _names_a_month(question):
-        question = _ASIDE.sub(" ", question)
+        question = _ASIDE.sub(" ", without_asides(question))
     if _RUN.search(question) or _SHORT.search(question):
         return True
     names_a_month = _names_a_month(question)
@@ -100,6 +106,11 @@ def asks_for_a_longer_period(question: str) -> bool:
     if _QUARTER.search(rest):
         return True
     return not names_a_month and bool(_YEAR.search(_YEAR_APART.sub(" ", question)))
+
+
+def without_asides(question: str) -> str:
+    """Without the hours and days that belong to the asker: "before 10am", "off for two weeks"."""
+    return _AT_AN_HOUR.sub(" ", _OWN_DAYS.sub(" ", question))
 
 
 def with_plain_months(question: str) -> str:

@@ -299,14 +299,15 @@ def named_measures(text: str, metric: str, swap: Callable[[frozenset[str]], str]
 
 # Words that can ask for a ratio. Without one, a question about revenue wants the revenue itself.
 _ASKS_RATIO = re.compile(
-    r"\b(?:average|avg|mean|typical|per|each|every|rate|ratio|percent(?:age)?|share|cost|costs"
+    r"\b(?:average|avg|(?<!i )mean|typical|per|(?:each|every)(?! (?:\w+ )?regions?)"
+    r"|rate|ratio|percent(?:age)?|share|cost|costs"
     r"|aov|cac|basket|churn|part of|portion|proportion|fraction)\b|%",
     re.IGNORECASE,
 )
 
 
 # Everyday wording for a measure, replaced by the measure's own name. Tried in order.
-_PEOPLE = r"(?:customers?|clients?|buyers?|shoppers?|people|accounts?)"
+_PEOPLE = r"(?:customers?|custs?|clients?|buyers?|shoppers?|people|accounts?)"
 _FEW = r"(?: [\w']+){0,3}"
 _EVERYDAY: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(rf"\b(?:{pattern})\b", re.IGNORECASE), f" {name} ")
@@ -316,7 +317,9 @@ _EVERYDAY: tuple[tuple[re.Pattern[str], str], ...] = tuple(
          rf"|(?:g[ia]ve|given|giving|pay|paid|paying|sent|send|went|go|goes|hand|handed)"
          rf"{_FEW} back(?: out)?(?: to{_FEW} {_PEOPLE})?"
          rf"|return(?:ed|ing)?{_FEW} money(?: to {_PEOPLE})?", "refunds"),
-        (rf"(?:cost|costs|pay|paid|spend|spent){_FEW}{_FEW} (?:win|get|gain|land|acquire|attract)"
+        (rf"costs? of (?:acquiring|winning|getting|gaining|landing|attracting)(?: a| our| new)*"
+         rf" {_PEOPLE}|(?:cost|costs|pay|paid|spend|spent){_FEW}{_FEW}"
+         rf" (?:win|get|gain|land|acquire|attract)"
          rf"{_FEW} new {_PEOPLE}|(?:marketing|ad|advertising) (?:spend|spending|costs?) per new"
          rf" {_PEOPLE}|(?:winning|getting|acquiring) a new {_PEOPLE}", "cost per new customer"),
         (rf"total order value|value of (?:all |our |the )*orders"
@@ -329,7 +332,7 @@ _EVERYDAY: tuple[tuple[re.Pattern[str], str], ...] = tuple(
          rf"|{_PEOPLE}{_FEW} for the first time|sign(?:ed|ing)? ups?|customer acquisition(?! cost)"
          rf"|(?:win|won|gain|gained|gaining|attract|attracted|acquire|acquired){_FEW} {_PEOPLE}"
          rf"|{_PEOPLE} did{_FEW} (?:win|gain|attract|acquire)", "new customers"),
-        (rf"(?:lose|loses|losing|lost){_FEW} {_PEOPLE}"
+        (rf"(?:lose|loses|losing|lost){_FEW} {_PEOPLE}|{_PEOPLE} loss(?:es)?"
          rf"|{_PEOPLE} (?:did|do|are|were){_FEW} (?:lose|losing)"
          rf"|{_PEOPLE}{_FEW} (?:(?<!were )(?<!are )left|leav\w+|quit\w*|cancel\w*|lost"
          rf"|walk\w* away|walk\w* out|go elsewhere|went elsewhere|stop\w* (?:buying|ordering))",
@@ -339,9 +342,11 @@ _EVERYDAY: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"purchases?|transactions?", "orders"),
         (r"(?:our |the )?(?:ads?|adverts?|campaigns?|promotions?)(?: (?:spend|spending|costs?"
          r"|budget))?", "marketing spend"),
+        (r"(?:ma[dk]e|making|earn(?:ed|ing)?|take|took|bring in|brought in)"
+         r"(?: (?:more|less|any|much|as|so|the|enough))* money", "revenue"),
         (rf"takings|income|earnings|(?:how much|money){_FEW} (?:earn\w*|make|made|took|take|taken"
          rf"|bring in|brought in|c[ao]me in|coming in)", "revenue"),
-        (r"clients?|buyers?|shoppers?", "customers"),
+        (r"clients?|custs?|buyers?|shoppers?", "customers"),
     )
 )  # fmt: skip
 # "Refunds to customers" is not a question about how many customers there are.
@@ -386,6 +391,7 @@ _PART_OF_ITSELF = re.compile(
     r"(?: (?:all|the|our|total|these|those))* (?:churn|lost|refund|new|active|orders|marketing)",
     re.IGNORECASE,
 )
+_COUNTS = re.compile(r"\b(?:how many|number of|count|total|customers?)\b", re.IGNORECASE)
 _TYPICAL = re.compile(r"\b(?:average|avg|mean|typical|usual)\b", re.IGNORECASE)
 _WORTH = re.compile(r"\b(?:worth|value|size)\b", re.IGNORECASE)
 _MARKETING = re.compile(r"\b(?:marketing|ads?|advert\w*)\b", re.IGNORECASE)
@@ -406,6 +412,10 @@ def asked_in_other_words(question: str) -> Metric | None:
             return Metric("revenue")
         # "What did marketing cost us"
         return Metric("marketing_spend") if found == [frozenset({"marketing_spend"})] else None
+    if re.search(r"\bchurn\b(?! (?:count|numbers?|total))", question, re.IGNORECASE) and (
+        found == [frozenset({"churned_customers"})] and not _COUNTS.search(question)
+    ):
+        return Metric("churned_customers", "active_customers", percent=True)
     # "Spend per order" is what customers spend, not what marketing does.
     paid = "marketing_spend" in named and not _MARKETING.search(question)
     top, per, bottom = _halves(question)

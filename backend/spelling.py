@@ -119,6 +119,11 @@ def is_a_real_word(word: str) -> bool:
     return word in _REAL
 
 
+def mistyped(words: str) -> frozenset[str]:
+    """Every way to type one of the words with a single slip."""
+    return frozenset().union(*map(_slips, words.split()))
+
+
 def is_a_slip(word: str) -> bool:
     """Whether the word is a mistyped month, region or measure."""
     return any(word in slips for slips in (_MEANT, _REGION_MEANT, _UNCLEAR, _SHORT_SLIPS))

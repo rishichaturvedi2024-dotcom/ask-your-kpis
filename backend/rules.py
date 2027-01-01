@@ -7,6 +7,7 @@ revenue everywhere.
 
 import json
 import re
+from pathlib import Path
 from typing import TypeVar
 
 from pydantic import BaseModel
@@ -29,9 +30,9 @@ from backend.metric import (
     asked_metric,
     without_measure_names,
 )
-from backend.periods import with_plain_months
+from backend.periods import with_plain_months, without_asides
 from backend.ports import ModelStatus
-from backend.spelling import respelled
+from backend.spelling import mistyped, respelled
 from backend.sql_guard import check_sql
 
 T = TypeVar("T", bound=BaseModel)
@@ -64,56 +65,19 @@ _CAUSES: dict[str, dict[str, int]] = {
 
 # Every word, apart from measures, months and regions, that the rules know how to read. All of
 # them leave the question the same: which measure, where, and which month against which.
-_KNOWN = frozenset(
-    """
-    a about actually again against ago all also altogether am an and another any anything apart
-    are area as ask at back bad be been before behind being better between big board boss
-    both bounce bounced bring brought business but by came can change changed changes changing
-    check climb climbed climbing come comes coming company compare compared compares comparing
-    comparison could count curious decline declined declining decrease decreased decreasing did
-    didn difference different differ dip dipped dipping do does doesn doing don done down downs
-    dramatically drop dropped dropping drops due during each earlier earn else end ended ever
-    every everyone everything exactly explain explanation fall fallen falling falls far fell few
-    fewer figure figures find fine finish finished first flat for from full gain gained general
-    get gets getting give given go goes going gone good got great grew grow growing grown grows
-    growth had happen happened happening happens has have having hello help hey hi high higher
-    hold holding how however i idea if improve improved improvement improving in increase
-    increased increases increasing instead into is isn it its itself jump jumped jumping just
-    keep know large last late later latest less let level levels like little ll look looked
-    looking looks lot low lower made make many matter maybe me mean meeting month monthly months
-    more move moved movement moves moving much my name need new no not now number numbers
-    of off ok okay on one only or our out over overall own part people per performance performed
-    perform performing please pls plz possible previous prior quick quickly quite rather re
-    reason reasons recent recently recover recovered region regional regions report
-    reported right rise risen rises rising rose run s same saw say see seem seemed seems seen
-    sharp sharply she should show showed shrank shrink since single size slide slid slightly slip
-    slipped slow slowed slump slumped small smaller so some something spike spiked start started
-    state still stood story sudden suddenly t table taken tell terms than thank thanks that the
-    their them then there these they thing things think this those though through to together
-    trend true turn two under up ups us use usual ve very versus via vs want wanted was wasn
-    way we well went were weren what whats when where whether which while who whole whose why will
-    with won wonder wondering worse worsen worsened would year years yes yet you your
-    zone across amount came country everywhere value volume dollars dollar usd money rate rates
-    ratio average avg bigger above appear asked asking base beat below cheaper collapse collapsed
-    cost costs cut cuts d drive driven drives driving drove expensive feel feels felt greatest heard
-    hows joined joining kindly lose loses losing lost m moment odd often overview percent percentage
-    pick picked placed plus pricier proportion pull put puzzled remind remember send share sold
-    reimburse reimbursed gave paid pay paying sent went hand handed returned returning customers
-    customer client clients buyer buyers shopper shoppers account accounts land landed acquire
-    acquired acquiring attract attracted attracting gaining winning newly join sign signed signing
-    time leave leaves leaving left quit quitting cancel canceled cancelled cancelling canceling
-    walk walked walking stop stopped stopping buying ordering active currently purchase purchases
-    transaction transactions ad ads advert adverts campaign campaigns promotion promotions budget
-    after dear says terrible sell sells selling booked booking colleague colleagues finance cfo ceo
-    relative stack stacks e g ie
-    spending spend spent takings income earnings earn earned earning bringing basket handle handled
-    held holding really aov cac feeling away buy bought quiet quieter
-    summary surprised sure take taken takes taking tank tanked tell thought told took total totals
-    tumble tumbled typical typically update used v wants win winning won worried worth wrong yoy yr
-    """.split()
+_KNOWN = frozenset((Path(__file__).parent / "known_words.txt").read_text("utf-8").split())
+_MISTYPED = mistyped(
+    "what happen happened happening compare change changed changes increase increased decrease"
+    " decreased decline declined dropped improve improved because please explain reason number"
+    " figure figures behind business company"
 )
 # Read only in "which region changed the most". "The best month" is another question.
 _MOST = frozenset("most least biggest largest smallest highest lowest fewest greatest".split())
+_SET_PHRASE = re.compile(
+    r"\b(?:the deal (?:with|here)|real quick(?:ly)?|(?:four|4) regions)\b", re.IGNORECASE
+)
+# "Orders in N" must not become orders everywhere.
+_COMPASS = re.compile(r"(?<!['\u2019.\w])[NSEW]\b(?!\.?[gG]\b|['\u2019])")
 _QUESTION = re.compile(r"<question>(.*?)</question>", re.DOTALL)
 _HINTED_REGION = re.compile(rf"region is ({'|'.join(REGIONS)})\b")
 _WORD = re.compile(r"[^\W\d_]+")
@@ -137,12 +101,15 @@ STRANGE_NUMBER = (
 
 def strange_word(question: str) -> str | None:
     """The first word the rules cannot read, "" for a number, or None when they know it all."""
-    text = with_plain_months(respelled(question))
+    letter = _COMPASS.search(question)
+    if letter:
+        return letter.group()
+    text = with_plain_months(respelled(without_asides(_SET_PHRASE.sub(" ", question))))
     text = _YEAR.sub(" ", without_months(text))
     text = _REGION.sub(" ", without_measure_names(text))
     known = _KNOWN | _MOST if asks_which_region(question) else _KNOWN
     for word in _WORD.findall(text):
-        if word.lower() not in known:
+        if word.lower() not in known and word.lower() not in _MISTYPED:
             return word.lower() if check_plain(word) else ""
     return "" if re.search(r"\d", text) else None
 
@@ -260,9 +227,9 @@ def _explain(question: str, facts: str, months: Months) -> HypothesisDraft:
         and here
         and (move["way"] == here) == (sign == 1)
     ]
-    cause = max(fitting, key=_percent, default=None)
     own_size = _percent(top or metric)
-    if cause and _percent(cause) * 5 < own_size:
+    cause = max(fitting, key=_percent, default=None)
+    if cause and _percent(cause) * 3 < own_size:
         cause = None  # a 1% move does not explain a 15% one
 
     text = ""
