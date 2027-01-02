@@ -160,7 +160,7 @@ describe("answer", () => {
 
   it("shows the split and the other measures with words for direction", async () => {
     await show(fixtures.answer);
-    const west = screen.getAllByRole("listitem")[0]!;
+    const west = within(screen.getByRole("main")).getAllByRole("listitem")[0]!;
     expect(west).toHaveTextContent("WestDown $142,31042.9%");
     const spend = screen.getByRole("row", { name: /Marketing spend/ });
     expect(spend).toHaveTextContent("Down 64.4%");

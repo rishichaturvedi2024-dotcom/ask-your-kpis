@@ -15,7 +15,7 @@ export function NotCovered({ data, shown, onPick, onEarlier }: Props) {
   const unread = message?.includes("fixed rules");
   return (
     <div className="grid">
-      <section className="main-col">
+      <section className="main-col panel">
         <h2 className="lead" tabIndex={-1} data-focus="">
           {unread ? "The demo could not read that question" : "Not covered by this table"}
         </h2>
@@ -28,7 +28,7 @@ export function NotCovered({ data, shown, onPick, onEarlier }: Props) {
           </button>
         )}
       </section>
-      <section className="side-col">
+      <section className="side-col panel">
         <h2>Questions it can answer</h2>
         <Examples data={data} onPick={onPick} />
       </section>

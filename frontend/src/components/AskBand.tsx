@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, type KeyboardEvent, type Ref } from "react";
 import { monthName } from "../format";
 import { DATA, DATA_NAMES } from "../data";
 import type { DataName, Health } from "../types";
+import { Examples } from "./EmptyState";
 
 export const LIMIT = 500;
 const SHOW_COUNT_FROM = 400;
@@ -18,10 +19,12 @@ interface Props {
   onChange: (text: string) => void;
   onSubmit: () => void;
   onSwitch: (data: DataName) => void;
+  /** Left out while the page itself is offering the examples. */
+  onPick: ((question: string) => void) | undefined;
 }
 
 export function AskBand(props: Props) {
-  const { ref, question, blocked, data, health, onChange, onSubmit, onSwitch } = props;
+  const { ref, question, blocked, data, health, onChange, onSubmit, onSwitch, onPick } = props;
   const form = useRef<HTMLFormElement>(null);
   const length = lengthOf(question.trim());
   const over = length > LIMIT;
@@ -51,9 +54,9 @@ export function AskBand(props: Props) {
   }
 
   return (
-    <header className="band">
-      <div className="band-inner">
-        <div className="band-top">
+    <header className="rail">
+      <div className="rail-inner">
+        <div className="rail-top">
           <h1 className="name">Ask Your KPIs</h1>
           <fieldset className="switch">
             <legend className="sr-only">Whose numbers to ask about</legend>
@@ -69,7 +72,6 @@ export function AskBand(props: Props) {
               </label>
             ))}
           </fieldset>
-          <p>{coverage(data, health)}</p>
         </div>
         <form
           ref={form}
@@ -79,7 +81,7 @@ export function AskBand(props: Props) {
             onSubmit();
           }}
         >
-          <label htmlFor="question" className="sr-only">
+          <label htmlFor="question">
             Your question about a monthly KPI
           </label>
           <textarea
@@ -106,6 +108,13 @@ export function AskBand(props: Props) {
             {length >= SHOW_COUNT_FROM && `${length} of ${LIMIT} characters`}
           </p>
         </div>
+        {onPick && (
+          <section className="rail-examples">
+            <h2>Or try one of these</h2>
+            <Examples data={data} onPick={onPick} />
+          </section>
+        )}
+        <p className="coverage">{coverage(data, health)}</p>
       </div>
     </header>
   );

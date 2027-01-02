@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { answer, average, flat, rate, zeroBaseline } from "./dev/fixtures";
-import { changeParts, direction, rateDigits, formatChange, formatPct, formatTick, formatValue, monthName, sqlLines, summary, tickDigits } from "./format";
+import { changeParts, direction, rateDigits, formatChange, formatPct, formatTick, formatValue, monthName, sqlLines, steps, summary, tickDigits } from "./format";
 import { niceScale } from "./scale";
 
 describe("formatValue", () => {
@@ -127,5 +127,34 @@ describe("scale", () => {
     expect(niceScale([0, 0])).toMatchObject({ low: 0 });
     const same = niceScale([50, 50]);
     expect(same.high).toBeGreaterThan(same.low);
+  });
+});
+
+describe("steps", () => {
+  const facts = answer.facts!;
+
+  it("says for the compared months what the headline says", () => {
+    expect(steps(facts).at(-1)).toMatchObject({
+      from: "2026-02",
+      to: "2026-03",
+      way: "down",
+      label: "\u221214.2%",
+      steepness: 3,
+      size: "14.2%",
+    });
+    expect(steps(facts)).toHaveLength(12);
+  });
+
+  it("leaves a gap where a month is missing", () => {
+    const trend = facts.trend.filter((point) => point.period !== "2025-08");
+    expect(steps({ ...facts, trend }).map((step) => step.to)).not.toContain("2025-09");
+  });
+
+  it("gives no percentage from zero", () => {
+    const trend = [
+      { period: "2025-03", value: 0 },
+      { period: "2025-04", value: 500 },
+    ];
+    expect(steps({ ...facts, trend })[0]).toMatchObject({ way: "up", label: "", size: null });
   });
 });

@@ -3,6 +3,7 @@ import type { Client } from "./api";
 import { AnswerView } from "./components/AnswerView";
 import { AskBand, LIMIT, lengthOf } from "./components/AskBand";
 import { EmptyState } from "./components/EmptyState";
+import { Hills } from "./components/Hills";
 import { Loading } from "./components/Loading";
 import { NotCovered } from "./components/NotCovered";
 import { PROBLEM_TITLE, ProblemView } from "./components/ProblemView";
@@ -91,6 +92,11 @@ export function App({ clients }: { clients: Record<DataName, Client> }) {
         }}
         onSubmit={() => submit(question)}
         onSwitch={switchTo}
+        onPick={
+          !pending && (shown.kind === "empty" || (shown.kind === "answer" && !shown.answer.facts))
+            ? undefined
+            : fillAndAsk
+        }
       />
       <main ref={main} className="page">
         {pending ? (
@@ -136,6 +142,7 @@ export function App({ clients }: { clients: Record<DataName, Client> }) {
           />
         )}
       </main>
+      {(pending || shown.kind !== "answer" || !shown.answer.facts) && <Hills />}
       <footer className="page foot">
         <p>
           {writer === "rules"

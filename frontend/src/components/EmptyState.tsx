@@ -32,7 +32,7 @@ export function EmptyState({ data, health, onPick }: Props) {
   const notice = noticeFor(health);
   return (
     <div className="grid">
-      <section className="main-col">
+      <section className="main-col panel">
         <h2 className="lead" tabIndex={-1} data-focus="">
           Start with one of these, or type your own
         </h2>
@@ -47,7 +47,7 @@ export function EmptyState({ data, health, onPick }: Props) {
       </section>
       <div className="side-col">
         <Key writer={health && health !== "failed" ? health.writer : undefined} />
-        <section className="holds">
+        <section className="panel holds">
           <h2>What the table holds</h2>
           <p>{holds}</p>
           {limits && <p className="small">{limits}</p>}
