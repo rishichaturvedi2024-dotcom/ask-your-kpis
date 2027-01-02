@@ -479,8 +479,8 @@ def check_regions(text: str, facts: Facts) -> str | None:
         others = set(re.findall(rf"\b{REGION}\b", text)) - {facts.region}
         whole = re.search(rf"\b(?:{_ANY}|across the company|company-wide|everywhere)\b", text, re.I)
         if others or whole:
-            return f"the facts hold only {facts.region}; say nothing about "
-            f"{_list(others) if others else 'the rest'}"
+            rest = _list(others) if others else "the rest"
+            return f"the facts hold only {facts.region}; say nothing about {rest}"
     for sentence in _SENTENCE.split(text):
         for match in _GROUP.finditer(sentence):
             problem = _group(match, sentence, facts, labels)
