@@ -2,6 +2,7 @@
 
 import pytest
 
+from backend.claims import check_regions
 from backend.embedded import EmbeddedDatabase
 from backend.facts import build_facts, months_returned
 from backend.hypothesis import check_caution, check_moves, check_numbers
@@ -65,3 +66,17 @@ def test_at_most_one_region_has_most_of_the_move():
 def test_a_ratio_the_facts_do_not_hold_is_refused(ratio):
     text = f"{ratio} rose, which may be part of the reason."
     assert "no figure for" in refusal(text, HELD["MAR"])
+
+
+@pytest.mark.parametrize(
+    ("text", "leave_out"),
+    [
+        ("Every region may have lost customers.", "the rest"),
+        ("New customers in East and North may have fallen too.", "East, North"),
+    ],
+)
+def test_the_model_is_told_what_to_leave_out_about_one_region(text, leave_out):
+    facts = facts_of("Revenue", "West", "2026-03", "2026-02")
+    assert check_regions(text, facts) == (
+        f"the facts hold only West; say nothing about {leave_out}"
+    )
