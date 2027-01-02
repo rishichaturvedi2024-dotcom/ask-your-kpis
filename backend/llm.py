@@ -2,41 +2,20 @@
 
 import logging
 import time
-from typing import Literal, Protocol, TypeVar
 
 import openai
 from pydantic import BaseModel, ValidationError
 
 from backend.contracts import Usage
-from backend.errors import AppError, ErrorCode, Rejected
+from backend.errors import AppError, ErrorCode
+from backend.ports import BadModelOutput, ModelStatus, T
 from backend.settings import Settings
 
 log = logging.getLogger("ask_your_kpis.llm")
 
-T = TypeVar("T", bound=BaseModel)
-ModelStatus = Literal["ok", "down", "not_configured"]
-
 # A cold local model is first read from disk, then has to write up to 700 tokens.
 CALL_TIMEOUT = openai.Timeout(180, connect=5)
 STATUS_TIMEOUT = openai.Timeout(3)
-
-
-class BadModelOutput(Rejected):
-    """The model answered, but not with the JSON we asked for. The tokens still count."""
-
-    def __init__(self, reason: str, usage: Usage) -> None:
-        super().__init__(reason)
-        self.usage = usage
-
-
-class LLMClient(Protocol):
-    def complete_json(
-        self, system: str, user: str, schema: type[T], max_tokens: int
-    ) -> tuple[T, Usage]:
-        """One call, no retry. Raises BadModelOutput, or AppError when there is no answer."""
-
-    def status(self) -> ModelStatus:
-        """Whether the configured model can be reached. Costs no tokens."""
 
 
 class OpenAICompatibleClient:

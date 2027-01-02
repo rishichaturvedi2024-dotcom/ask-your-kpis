@@ -131,8 +131,8 @@ def _decimal(value: Any) -> Decimal:
 
 def _compare(focus: Decimal, baseline: Decimal) -> dict[str, float | None]:
     delta = focus - baseline
-    # Four places: enough that rounding it again for display cannot show a wrong digit.
-    pct = None if baseline == 0 else float(round(delta / abs(baseline) * 100, 4))
+    # Not rounded here: rounding twice can show a wrong last digit.
+    pct = None if baseline == 0 else float(delta / abs(baseline) * 100)
     return {
         "focus": float(focus),
         "baseline": float(baseline),

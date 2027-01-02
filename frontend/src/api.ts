@@ -16,7 +16,7 @@ export class ProblemError extends Error {
 }
 
 const unreachable = () =>
-  new ProblemError("unreachable", "No usable reply came from the app's server. Start it, then ask again.");
+  new ProblemError("unreachable", "No usable reply came from the app. Check your connection, then ask again. If you run the app yourself, check that it is started.");
 
 const unreadable = () =>
   new ProblemError("unknown", "The server sent a reply this page cannot read. Try again.");

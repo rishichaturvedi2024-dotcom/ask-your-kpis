@@ -67,5 +67,6 @@ export const isHealth = shape({
   db: oneOf("ok", "down"),
   model: oneOf("ok", "down", "not_configured"),
   model_name: text,
+  writer: oneOf("model", "rules"),
   months_covered: orNull(shape({ from: period, to: period })),
 }) as (value: unknown) => value is Health;

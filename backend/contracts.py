@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 Region = Literal["North", "South", "East", "West"]
 Unit = Literal["currency", "count", "percent"]
 Kind = Literal["sum", "ratio"]
+Writer = Literal["model", "rules"]  # who writes the plan and the hypothesis
 
 REGIONS: tuple[str, ...] = ("North", "South", "East", "West")
 ALL = "All"
@@ -170,4 +171,5 @@ class Health(_Model):
     db: Literal["ok", "down"]
     model: Literal["ok", "down", "not_configured"]
     model_name: str
+    writer: Writer
     months_covered: MonthsCovered | None

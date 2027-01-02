@@ -2,18 +2,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ProblemError, type Client } from "./api";
 import type { Answer, Followup, Problem, ProblemCode } from "./types";
 
+export interface ShownAnswer {
+  kind: "answer";
+  answer: Answer;
+  /** Say which question this answers: the box may hold a different one. */
+  nameQuestion: boolean;
+  /** sent: nobody knows yet, or any more, whether the run finished. */
+  followupState: "ready" | "sent" | "used";
+  followupProblem: Problem | null;
+  /** Only when this answer holds no figures: the last one that did. */
+  earlier: ShownAnswer | null;
+}
+
 export type Shown =
   | { kind: "empty" }
-  | {
-      kind: "answer";
-      answer: Answer;
-      /** Say which question this answers: the box may hold a different one. */
-      nameQuestion: boolean;
-      /** sent: a run was cancelled, so nobody knows whether it finished. */
-      followupState: "ready" | "sent" | "used";
-      followupProblem: Problem | null;
-    }
-  | { kind: "problem"; problem: Problem; question: string };
+  | ShownAnswer
+  /** earlier: the last answer with figures, from before this question failed. */
+  | { kind: "problem"; problem: Problem; question: string; earlier: ShownAnswer | null };
 
 export interface Pending {
   id: number;
@@ -27,8 +32,13 @@ const UNREADABLE: Problem = {
   message: "The server sent a reply this page cannot read. Try again.",
 };
 
-/** The server keeps a follow-up that gave no answer. Any other failure uses it up. */
-const REPEATABLE: ProblemCode[] = ["db_down", "unreachable"];
+/** Pressing the button again cannot help with these. */
+const USED: ProblemCode[] = ["followup_gone", "session_limit"];
+
+function lastWithFigures(now: Shown): ShownAnswer | null {
+  if (now.kind === "empty") return null;
+  return now.kind === "answer" && now.answer.facts ? now : now.earlier;
+}
 
 /** One request at a time. Only the newest request may change what is on screen. */
 export function useAsk(client: Client) {
@@ -69,13 +79,14 @@ export function useAsk(client: Client) {
 
       setPending(null);
       if (answer) {
-        setShown({
+        setShown((now) => ({
           kind: "answer",
           answer,
           nameQuestion: source === "followup",
           followupState: "ready",
           followupProblem: null,
-        });
+          earlier: answer.facts ? null : lastWithFigures(now),
+        }));
       } else {
         onProblem(problem);
       }
@@ -89,14 +100,32 @@ export function useAsk(client: Client) {
         "ask",
         question,
         (signal) => client.ask(question, signal),
-        (problem) => setShown({ kind: "problem", problem, question }),
+        (problem) =>
+          setShown((now) => ({
+            kind: "problem",
+            problem,
+            question,
+            earlier: lastWithFigures(now),
+          })),
       ),
     [client, run],
   );
 
+  const showEarlier = useCallback(
+    () =>
+      setShown((now) =>
+        now.kind !== "empty" && now.earlier ? { ...now.earlier, nameQuestion: true } : now,
+      ),
+    [],
+  );
+
   const runFollowup = useCallback(
-    (followup: Followup) =>
-      run(
+    (followup: Followup) => {
+      // It runs once. Whatever replaces this run, the page must not offer it again.
+      setShown((now) =>
+        now.kind === "answer" ? { ...now, followupState: "sent", followupProblem: null } : now,
+      );
+      return run(
         "followup",
         followup.question,
         (signal) => client.runFollowup(followup.id, signal),
@@ -107,11 +136,12 @@ export function useAsk(client: Client) {
               ? {
                   ...now,
                   followupProblem: problem,
-                  followupState: REPEATABLE.includes(problem.code) ? "ready" : "used",
+                  followupState: USED.includes(problem.code) ? "used" : "ready",
                 }
               : now,
           ),
-      ),
+      );
+    },
     [client, run],
   );
 
@@ -120,16 +150,11 @@ export function useAsk(client: Client) {
     controller.current?.abort();
     setShown((now) =>
       now.kind === "answer"
-        ? {
-            ...now,
-            nameQuestion: true,
-            followupProblem: null,
-            followupState: pending?.source === "followup" ? "sent" : now.followupState,
-          }
+        ? { ...now, nameQuestion: true }
         : now,
     );
     setPending(null);
-  }, [pending]);
+  }, []);
 
-  return { shown, pending, ask, runFollowup, cancel };
+  return { shown, pending, ask, runFollowup, cancel, showEarlier };
 }

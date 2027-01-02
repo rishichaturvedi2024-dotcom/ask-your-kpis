@@ -11,17 +11,16 @@ from pydantic import BaseModel
 
 from backend.contracts import (
     Answer,
-    Facts,
     Followup,
     Health,
     Hypothesis,
     HypothesisDraft,
     MonthsCovered,
     SqlPlan,
-    Unit,
     Usage,
+    Writer,
 )
-from backend.database import Database
+from backend.display import describe
 from backend.errors import AppError, Rejected
 from backend.facts import build_facts, months_returned
 from backend.hypothesis import (
@@ -30,13 +29,13 @@ from backend.hypothesis import (
     check_moves,
     check_numbers,
     check_plain,
-    has_most,
+    plain_text,
 )
-from backend.intent import Asked, month_name, read_question
-from backend.llm import BadModelOutput, LLMClient
-from backend.memory import PendingFollowups, SessionCounter
+from backend.intent import Asked, month_name, read_question, write_question
+from backend.memory import Followups, PendingFollowups, SessionCounter
 from backend.metric import Metric
-from backend.refusals import denies_what_it_holds
+from backend.ports import BadModelOutput, Database, LLMClient
+from backend.refusals import denies_what_it_holds, is_a_plain_refusal
 from backend.sql_guard import check_shape, check_sql
 
 log = logging.getLogger("ask_your_kpis.service")
@@ -76,12 +75,14 @@ class Service:
         max_tokens: int = 700,
         session_limit: int = 30,
         model_name: str = "",
-        followups: PendingFollowups | None = None,
+        writer: Writer = "model",
+        followups: Followups | None = None,
     ) -> None:
         self._llm = llm
         self._db = database
         self._max_tokens = max_tokens
         self._model_name = model_name
+        self._writer = writer
         self._sessions = SessionCounter(session_limit)
         self._followups = followups or PendingFollowups()
         self._planner = load_prompt("planner.md")
@@ -116,13 +117,15 @@ class Service:
                 plan = self._plan(asked, months, reason, spent)
                 if attempt < ATTEMPTS and _refuses_what_it_holds(plan):
                     raise Rejected("that is not so: the table holds that, so answer the question")
-                message = _not_covered(plan, months)
+                if plan.status == "answer":
+                    asked.check_scope(plan)  # wrong months are a mistake, not a refusal
+                message = _not_covered(plan, months, self._writer)
                 if message:
                     return Answer(
                         kind="not_covered", question=question, message=message, usage=spent.usage
                     )
                 sql, metric = _checked(asked, plan)
-                rows = self._db.run_query(sql)
+                rows = self._run(sql)
                 answer = self._answer(question, plan, sql, metric, rows, spent)
                 break
             except Rejected as error:
@@ -141,7 +144,7 @@ class Service:
         try:
             months = self._db.months_covered()
             if pending.rows is None:
-                pending = replace(pending, rows=self._db.run_query(pending.sql))
+                pending = replace(pending, rows=self._run(pending.sql))
             answer = self._answer(
                 pending.question,
                 pending.plan,
@@ -150,13 +153,13 @@ class Service:
                 pending.rows,
                 spent,
             )
-        except AppError:
-            # MySQL was down. Leave it to be clicked again. Rows that did arrive are kept with it,
-            # so the query never completes twice.
+        except Exception as error:
+            # It gave no answer, so leave it to be clicked again. Rows that did arrive are kept
+            # with it, so the query never completes twice.
             self._followups.put_back(followup_id, pending)
+            if isinstance(error, Rejected):
+                raise AppError("bad_model_output") from error
             raise
-        except Rejected as error:
-            raise AppError("bad_model_output") from error
         return self._explain(answer, months, spent)
 
     def followup_question(self, followup_id: str) -> str | None:
@@ -173,10 +176,17 @@ class Service:
             db=db,
             model=self._llm.status(),
             model_name=self._model_name,
+            writer=self._writer,
             months_covered=MonthsCovered(first=months[0], last=months[1]) if months else None,
         )
 
     # Steps
+
+    def _run(self, sql: str) -> Rows:
+        # MySQL returns an alias as it was written, and "AS Period" is fine too.
+        return [
+            {name.lower(): value for name, value in row.items()} for row in self._db.run_query(sql)
+        ]
 
     def _call(self, system: str, user: str, schema: type[T], spent: _Spent) -> T:
         try:
@@ -210,7 +220,7 @@ class Service:
         try:
             draft = self._hypothesis(answer, spent)
             if draft:
-                hypothesis = Hypothesis(text=draft.text.strip(), confidence=draft.confidence)
+                hypothesis = Hypothesis(text=plain_text(draft.text), confidence=draft.confidence)
                 if months:
                     followup = self._followup(draft.followup_question, answer, months, spent)
         except AppError as error:
@@ -259,7 +269,7 @@ class Service:
             return None
         try:
             plan = self._plan(asked, months, None, spent)
-            if _not_covered(plan, months):
+            if _not_covered(plan, months, self._writer):
                 return None
             sql, metric = _checked(asked, plan)
         except Rejected as error:
@@ -267,6 +277,10 @@ class Service:
             return None
         if metric.label == answer.facts.metric:
             return None  # the same measure again tests nothing new
+        # Our own words: "why did orders rise" would claim a move nobody has checked.
+        question = write_question(
+            metric.label, plan.region, plan.focus_period, plan.baseline_period
+        )
         return Followup(id=self._followups.add(question, plan, sql), question=question, sql=sql)
 
 
@@ -291,14 +305,14 @@ def _refuses_what_it_holds(plan: SqlPlan) -> bool:
     return plan.status == "not_covered" and denies_what_it_holds(plan.reason or "")
 
 
-def _not_covered(plan: SqlPlan, months: tuple[str, str]) -> str | None:
+def _not_covered(plan: SqlPlan, months: tuple[str, str], writer: Writer) -> str | None:
     """Why there is no answer, or None when there can be one."""
     first, last = months
     holds = _holds(months)
     if plan.status == "not_covered":
         reason = (plan.reason or "").strip()
-        # The model may not put a figure on screen here either.
-        if not reason or len(reason) > 200 or not check_plain(reason):
+        # A model may say what is missing here, and nothing else: no figure, move or cause.
+        if writer == "model" and not (is_a_plain_refusal(reason) and check_plain(reason)):
             reason = "This table cannot answer that."
         return f"{reason.rstrip('.')}. {holds}"
     if not first <= plan.focus_period <= last:
@@ -331,63 +345,3 @@ def planner_prompt(template: str, months: tuple[str, str]) -> str:
         .replace("{{LAST}}", months[1])
         .replace("{{MONTHS}}", lookup)
     )
-
-
-def _show(value: float, unit: Unit) -> str:
-    sign, size = "-" if value < 0 else "", abs(value)
-    if unit == "percent":
-        return f"{sign}{size:.1f}%"
-    text = f"{size:,.0f}" if size >= 1000 or size == int(size) else f"{size:,.2f}"
-    return f"{sign}${text}" if unit == "currency" else f"{sign}{text}"
-
-
-def describe(facts: Facts) -> str:
-    """The facts as lines the model can copy figures from."""
-    now, then = month_name(facts.focus.period), month_name(facts.baseline.period)
-
-    def line(name: str, unit: Unit, focus: float, baseline: float, delta: float, pct) -> str:
-        if delta == 0:
-            return f"- {name}: unchanged at {_show(focus, unit)}"
-        change = _show(abs(delta), unit)
-        if unit == "percent":
-            change = change.replace("%", " percentage points")
-        share = "" if pct is None or unit == "percent" else f" ({_show(abs(pct), 'percent')})"
-        word = "rose" if delta > 0 else "fell"
-        return (
-            f"- {name}: {word} by {change}{share}, "
-            f"from {_show(baseline, unit)} to {_show(focus, unit)}"
-        )
-
-    scope = facts.region or "all regions"
-    lines = [
-        f"Every line compares {now} with {then}.",
-        f"Metric, {scope}:",
-        line(
-            facts.metric,
-            facts.unit,
-            facts.focus.value,
-            facts.baseline.value,
-            facts.delta,
-            facts.delta_pct,
-        ),
-    ]
-    if facts.by_segment:
-        lines.append("Same metric by region, largest move first:")
-        lines += [
-            line(m.segment, facts.unit, m.focus, m.baseline, m.delta, m.delta_pct)
-            for m in facts.by_segment
-        ]
-        top = facts.by_segment[0]
-        lines.append(
-            f"{top.segment} accounts for most of the move."
-            if has_most(top, facts)
-            else "No region accounts for most of the move."
-        )
-    for segment in dict.fromkeys(driver.segment for driver in facts.drivers):
-        lines.append(f"Other measures, {scope if segment == 'All' else segment}:")
-        lines += [
-            line(d.metric, d.unit, d.focus, d.baseline, d.delta, d.delta_pct)
-            for d in facts.drivers
-            if d.segment == segment
-        ]
-    return "\n".join(lines)

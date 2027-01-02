@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any, Protocol
+from typing import Any
 
 import pymysql
 from pymysql.cursors import DictCursor
@@ -19,7 +19,7 @@ SOCKET_TIMEOUT_S = 5  # a little over the query timeout, for a server that hangs
 # The guard read the SQL under these rules, so the server must too.
 _SQL_MODE = "ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION"
 
-# Mistakes in the model's SQL, in words it can act on. Anything else means MySQL is not usable.
+# Mistakes in the model's SQL, in words it can act on.
 _SQL_MISTAKES = {
     1052: "a column name is ambiguous; qualify it",
     1054: "a column name does not exist there",
@@ -38,17 +38,11 @@ _SQL_MISTAKES = {
     3029: "ORDER BY uses an aggregate without GROUP BY",
     3065: "ORDER BY uses a column that is not selected",
 }
-
-
-class Database(Protocol):
-    def run_query(self, sql: str) -> list[dict[str, Any]]:
-        """Run SQL that sql_guard returned."""
-
-    def fetch_measures(self, first: str, last: str, region: str | None) -> list[dict[str, Any]]:
-        """Every measure from `first` to `last`: one row per month and region, with a `period`."""
-
-    def months_covered(self) -> tuple[str, str] | None:
-        """First and last month held, or None when the table is empty."""
+# MySQL itself is not usable: too busy, shutting down, no access, no table, or out of time.
+_SERVER_TROUBLE = frozenset(
+    {1037, 1040, 1041, 1042, 1043, 1044, 1045, 1049, 1053, 1129, 1130, 1142, 1143, 1146, 1203}
+    | {1205, 1213, 1226, 1290, 1317, 1792, 1862, 3024, 4031}
+)
 
 
 class MySqlDatabase:
@@ -84,6 +78,10 @@ class MySqlDatabase:
             code = error.args[0] if error.args else None
             if code in _SQL_MISTAKES:
                 raise Rejected(f"MySQL refused the query: {_SQL_MISTAKES[code]}") from None
+            # Codes from 2000 to 2999 are the client's own: no connection, or a lost one.
+            if isinstance(code, int) and code not in _SERVER_TROUBLE and not 2000 <= code < 3000:
+                if 1000 <= code < 10_000 and isinstance(error, pymysql.MySQLError):
+                    raise Rejected("MySQL refused the query; write it more simply") from None
             raise AppError("db_down") from None
 
     @contextmanager

@@ -45,6 +45,28 @@ body {
 
 main {
   flex: 1;
+  overflow-wrap: break-word;
+}
+
+/* These hold what was typed. One very long word wraps, where it would push the page sideways. */
+.asked,
+.prose,
+.notice,
+.followup-question,
+.guess p {
+  overflow-wrap: anywhere;
+}
+
+/* A second, accidental click must not land on a button of the view that has just appeared. */
+main > * {
+  animation: settle 400ms;
+}
+
+@keyframes settle {
+  from,
+  to {
+    pointer-events: none;
+  }
 }
 
 ::selection {
@@ -179,16 +201,16 @@ ul {
   outline-color: var(--white);
 }
 
+/* Always on the page, because a screen reader only announces a change in what is already there. */
 .ask-notes {
-  display: none;
+  display: flex;
   justify-content: space-between;
   gap: 24px;
-  margin-top: 10px;
   font-weight: 600;
 }
 
 .ask-notes[data-open="true"] {
-  display: flex;
+  margin-top: 10px;
 }
 
 #question-count {
@@ -490,7 +512,8 @@ div.side-col {
 
 .regions {
   display: grid;
-  grid-template-columns: auto minmax(40px, 1fr) auto auto;
+  /* With very large text the bars give way first. The figures beside them say the same. */
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   column-gap: 14px;
   margin-top: 10px;
 }
@@ -502,6 +525,24 @@ div.side-col {
   align-items: center;
   min-height: 39px;
   border-top: 1px solid var(--line);
+}
+
+.regions li > span:first-child {
+  white-space: nowrap;
+}
+
+/* A phone with very large text. The em here is the reader's own text size. */
+@media (max-width: 20em) {
+  .regions li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 10px;
+  }
+
+  .bar {
+    display: none;
+  }
 }
 
 .regions b,

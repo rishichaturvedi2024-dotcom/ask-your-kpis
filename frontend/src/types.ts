@@ -56,10 +56,14 @@ export interface Answer {
   usage: { prompt_tokens: number; completion_tokens: number };
 }
 
+export type Writer = "model" | "rules";
+
 export interface Health {
   db: "ok" | "down";
   model: "ok" | "down" | "not_configured";
   model_name: string;
+  /** Who writes the query and the hypothesis. The online demo has fixed rules and no model. */
+  writer: Writer;
   months_covered: { from: string; to: string } | null;
 }
 

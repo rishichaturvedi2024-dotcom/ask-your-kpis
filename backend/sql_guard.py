@@ -10,6 +10,7 @@ import re
 import sqlglot
 from sqlglot import exp
 from sqlglot.errors import SqlglotError
+from sqlglot.tokens import TokenType
 
 from backend.contracts import MEASURES, REGIONS, Kind, Unit
 from backend.errors import Rejected, UnsafeSql
@@ -19,6 +20,7 @@ TABLE = "kpi_monthly"
 COLUMNS = frozenset({"month", "region", *MEASURES})
 MAX_ROWS = 200
 MAX_SQL_CHARS = 4000
+MAX_JOINS = 2
 
 # sqlglot warns about odd SQL by logging the SQL itself.
 logging.getLogger("sqlglot").setLevel(logging.CRITICAL)
@@ -90,6 +92,7 @@ _INTERVAL_UNITS = {"DAY", "MONTH", "YEAR"}
 _IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}", re.ASCII)
 # Dates, formats and region names need no quotes, backslashes or control characters.
 _STRING = re.compile(r"[A-Za-z0-9 _%:.,/()+-]{0,100}", re.ASCII)
+_NUMBER = re.compile(r"\d{1,40}(?:\.\d{1,40})?", re.ASCII)
 # Comments that MySQL runs (/*! */, /*M! */) or obeys (/*+ */).
 _LIVE_COMMENT = re.compile(r"/\*\s*(?:!|M!|\+)", re.IGNORECASE)
 
@@ -101,6 +104,7 @@ def check_sql(raw: str) -> str:
     if "\x00" in raw or _LIVE_COMMENT.search(raw):
         raise UnsafeSql("executable comments and optimizer hints are not allowed")
     try:
+        _refuse_slow(raw)
         tree = _parse(raw)
         _check(tree)
         _cap_rows(tree)
@@ -110,9 +114,16 @@ def check_sql(raw: str) -> str:
         _check(again)
         if _render(again) != sql:
             raise UnsafeSql("the query could not be read reliably; write it more simply")
-    except (SqlglotError, RecursionError):
+    except (SqlglotError, RecursionError, ValueError, ArithmeticError):
         raise UnsafeSql("the query is not valid MySQL; write one plain SELECT") from None
     return sql
+
+
+def _refuse_slow(raw: str) -> None:
+    """The parser doubles its time with each join, so count them before it starts."""
+    joins = {TokenType.JOIN, TokenType.STRAIGHT_JOIN}
+    if sum(token.token_type in joins for token in sqlglot.tokenize(raw, read="mysql")) > MAX_JOINS:
+        raise UnsafeSql("the query has too many joins; write one plain SELECT")
 
 
 def check_shape(
@@ -236,6 +247,8 @@ def _check_node(node: exp.Expression) -> None:
 
     if kind is exp.Identifier and not _IDENTIFIER.fullmatch(node.this):
         raise UnsafeSql("names may hold only letters, digits and underscores")
+    if kind is exp.Literal and not node.is_string and not _NUMBER.fullmatch(node.this):
+        raise UnsafeSql("write numbers plainly, such as 100")
     if kind is exp.Literal and node.is_string and not _STRING.fullmatch(node.this):
         raise UnsafeSql("a text value holds characters that are not allowed")
     if kind is exp.CTE and node.alias.lower() == TABLE:

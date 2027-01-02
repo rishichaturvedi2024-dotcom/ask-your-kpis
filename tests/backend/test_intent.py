@@ -8,6 +8,9 @@ from backend.metric import Metric, asked_metric
 from tests.accuracy.questions import PRACTICE
 from tests.accuracy.variety import SEEN, VARIETY
 from tests.backend.fakes import MONTHS, plan
+from tests.backend.narrow_questions import NARROWED
+from tests.backend.trick_questions import ANSWERED as TRICKY
+from tests.backend.trick_questions import REFUSED as TRICKY_REFUSED
 
 ANSWERED = [case for case in PRACTICE + VARIETY + SEEN if case[1]]
 
@@ -34,7 +37,7 @@ def test_what_an_answerable_question_names(case):
         ("Revenue: Mar2025, Mar2026", {("2026-03", "2025-03")}),
         ("Is March lower than March 2025?", {("2026-03", "2025-03")}),
         ("Did revenue fall from December to February 2026?",
-         {("2026-02", "2025-12"), ("2026-12", "2026-02")}),
+         {("2026-02", "2025-12")}),  # from one month to a later one
         # Either month can come first when the question compares them.
         ("Compare March 2026 with June 2026", {("2026-03", "2026-06"), ("2026-06", "2026-03")}),
         ("How has revenue moved since March 2026?",
@@ -118,6 +121,23 @@ def test_questions_that_only_look_unanswerable_are_not_refused(question):
 def test_a_plan_for_another_scope_is_refused(question, changes):
     with pytest.raises(Rejected, match="the question"):
         read_question(question, MONTHS).check_scope(plan(**changes))
+
+
+@pytest.mark.parametrize(
+    ("asked", "wrong", "right"),
+    [
+        ("marketing spend per order", ("revenue", "orders"), ("marketing_spend", "orders")),
+        ("revenue per active customer", ("revenue", "orders"), ("revenue", "active_customers")),
+        ("refunds per order", ("refunds", "revenue"), ("refunds", "orders")),
+        ("orders per new customer", ("orders", ""), ("orders", "new_customers")),
+    ],
+)
+def test_one_measure_per_another_is_exactly_that(asked, wrong, right):
+    """Sharing one measure with the question was once enough."""
+    asked = read_question(f"How did {asked} change in March?", MONTHS)
+    asked.check_measure(Metric(right[0], right[1]))
+    with pytest.raises(Rejected):
+        asked.check_measure(Metric(wrong[0], wrong[1] or None))
 
 
 @pytest.mark.parametrize(
@@ -249,3 +269,62 @@ def test_the_region_that_changed_most_is_left_to_code():
     asked = read_question("Which region's refunds moved the most in May?", MONTHS)
     assert asked.refusal is None and "every region" in asked.hint()
     assert "every region" not in read_question("Refunds in May", MONTHS).hint()
+
+
+@pytest.mark.parametrize("case", TRICKY, ids=[case[0] for case in TRICKY])
+def test_a_trick_question_is_read_right(case):
+    question, focus, baseline, region, measures = case
+    asked = read_question(question, MONTHS)
+    assert asked.refusal is None
+    assert (focus, baseline) in asked.pairs
+    assert asked.region == region
+    named = asked_metric(asked.question)
+    allowed = [tuple(measure.partition("/")[::2]) for measure in measures.split("|") if measure]
+    assert not allowed or named is None or (named.column, named.per or "") in allowed
+
+
+@pytest.mark.parametrize("question", TRICKY_REFUSED)
+def test_a_trick_question_it_cannot_answer_is_refused(question):
+    assert read_question(question, MONTHS).refusal
+
+
+CHATTER = [
+    "I joined last year.",
+    "I live in west London.",
+    "Happy Monday!",
+    "Hope you had a good weekend.",
+    "See you in January.",
+    "I read it over Christmas.",
+    "Our office faces north.",
+]
+
+
+@pytest.mark.parametrize("chatter", CHATTER)
+def test_small_talk_does_not_change_the_question(chatter):
+    question = "Why did orders fall in the South in June?"
+    for asked in (f"{chatter} {question}", f"{question} {chatter}"):
+        read = read_question(asked, MONTHS)
+        assert (read.refusal, read.region) == (None, "South")
+        assert read.pairs == {("2026-06", "2026-05")}
+
+
+def test_orders_in_june_from_marketing_keep_their_month():
+    asked = read_question("Why did orders in June from marketing fall?", MONTHS)
+    assert asked.pairs == {("2026-06", "2026-05")}
+
+
+@pytest.mark.parametrize("question", ["Orders in jlu fell, why?", "Why did orders fall in Pune?"])
+def test_a_word_it_does_not_know_after_in_is_asked_about(question):
+    assert read_question(question, MONTHS).refusal
+
+
+# The model may answer these with the count of churned customers, which is what they ask for.
+COUNTS_CHURN = ("churn in numbers", "amount of churn", "churn volume")
+
+
+@pytest.mark.parametrize(
+    "question", [q for q in NARROWED if not any(words in q for words in COUNTS_CHURN)]
+)
+def test_a_part_of_a_measure_is_refused_before_the_model_is_asked(question):
+    """The real model showed the general total for 29 of these."""
+    assert read_question(question, ("2025-01", "2026-12")).refusal

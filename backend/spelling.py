@@ -34,7 +34,11 @@ _REAL = frozenset(
     " rates rated rare race rage rave rat ate gate hate mate fate grate crate irate rite coast"
     " costs most host post cosy coat cot casket gasket baskets forth worth youth sooth ease easy"
     " beast feast yeast eat eats best test rest nest pest vest wet went wept zest jest lest"
-    " welt judy avril augusta marcy marci jung".split()
+    " welt judy avril augusta augusto marcy marci marc marco marcos marcus marched marches jung"
+    " julia julie julian junk pune wales salem dales kate nate costa maya mays"
+    " augustin augustus auguste junie monty mont marche marcher shane shara tate sommer arch mach"
+    " cos const cont dest inter linter saves slowest overage lowes sharer shire prate chare cast"
+    " purchaser purchasers turnovers percentages spelt spendy vales gales".split()
 )
 _WORD = re.compile(r"[^\W\d_]+")
 # "In the eats" and "in the wet" are regions. "What a family eats" is not.
@@ -70,6 +74,15 @@ _SHORT_SLIPS = (
 _FOR_A_MONTH = re.compile(
     r"\b([a-z]{2,5})\.?,? (?:20\d\d|'\d\d)\b|\b(?:in|during) ([a-z]{2,5})\b(?=\W*$)", re.IGNORECASE
 )
+_TWO_SWAPPED = sorted(
+    {name[1] + name[0] + name[2] for name in _SHORT_MONTHS}
+    | {name[0] + name[2] + name[1] for name in _SHORT_MONTHS}
+)
+# "Orders in jlu fell": two letters of a short month swapped, wherever a month can stand.
+_SWAPPED = re.compile(
+    rf"\b(?:in|during|for|from|to|than|since|until) (?P<month>{'|'.join(_TWO_SWAPPED)})\b",
+    re.IGNORECASE,
+)
 _REGIONS = tuple(f"{name.lower()}{end}" for name in REGIONS for end in ("", "ern"))
 _KNOWN = frozenset((*_MONTHS, *_TIME, *_MEASURES, *_REGIONS))
 _MEANT: dict[str, str] = {}
@@ -101,9 +114,27 @@ def respelled(question: str) -> str:
     return _WORD.sub(right, question)
 
 
+def is_a_real_word(word: str) -> bool:
+    """Whether the word means what it says, though it is close to a month or a measure."""
+    return word in _REAL
+
+
+def mistyped(words: str) -> frozenset[str]:
+    """Every way to type one of the words with a single slip."""
+    return frozenset().union(*map(_slips, words.split()))
+
+
+def is_a_slip(word: str) -> bool:
+    """Whether the word is a mistyped month, region or measure."""
+    return any(word in slips for slips in (_MEANT, _REGION_MEANT, _UNCLEAR, _SHORT_SLIPS))
+
+
 def unclear_month(question: str) -> str | None:
     """A word that stands where a month should, or that could be one of two months."""
     words = [word for pair in _FOR_A_MONTH.findall(question) for word in pair]
+    swapped = _SWAPPED.search(question)
+    if swapped:
+        return swapped["month"]
     short = (word for word in words if word.lower() in _SHORT_SLIPS and word.lower() not in _MEANT)
     unclear = (word for word in _WORD.findall(question) if word.lower() in _UNCLEAR)
     return next(short, None) or next(unclear, None)
