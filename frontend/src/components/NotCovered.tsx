@@ -1,13 +1,15 @@
+import type { DataName } from "../types";
 import type { Shown } from "../useAsk";
 import { Examples } from "./EmptyState";
 
 interface Props {
+  data: DataName;
   shown: Extract<Shown, { kind: "answer" }>;
   onPick: (question: string) => void;
   onEarlier: (() => void) | undefined;
 }
 
-export function NotCovered({ shown, onPick, onEarlier }: Props) {
+export function NotCovered({ data, shown, onPick, onEarlier }: Props) {
   const { question, message } = shown.answer;
   // The online demo says so itself when its rules could not read a word.
   const unread = message?.includes("fixed rules");
@@ -28,7 +30,7 @@ export function NotCovered({ shown, onPick, onEarlier }: Props) {
       </section>
       <section className="side-col">
         <h2>Questions it can answer</h2>
-        <Examples onPick={onPick} />
+        <Examples data={data} onPick={onPick} />
       </section>
     </div>
   );

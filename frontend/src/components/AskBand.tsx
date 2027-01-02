@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type Ref } from "react";
 import { monthName } from "../format";
-import type { Health } from "../types";
+import { DATA, DATA_NAMES } from "../data";
+import type { DataName, Health } from "../types";
 
 export const LIMIT = 500;
 const SHOW_COUNT_FROM = 400;
@@ -12,12 +13,15 @@ interface Props {
   ref: Ref<HTMLTextAreaElement>;
   question: string;
   blocked: boolean;
+  data: DataName;
   health: Health | "failed" | null;
   onChange: (text: string) => void;
   onSubmit: () => void;
+  onSwitch: (data: DataName) => void;
 }
 
-export function AskBand({ ref, question, blocked, health, onChange, onSubmit }: Props) {
+export function AskBand(props: Props) {
+  const { ref, question, blocked, data, health, onChange, onSubmit, onSwitch } = props;
   const form = useRef<HTMLFormElement>(null);
   const length = lengthOf(question.trim());
   const over = length > LIMIT;
@@ -51,7 +55,21 @@ export function AskBand({ ref, question, blocked, health, onChange, onSubmit }: 
       <div className="band-inner">
         <div className="band-top">
           <h1 className="name">Ask Your KPIs</h1>
-          <p>{coverage(health)}</p>
+          <fieldset className="switch">
+            <legend className="sr-only">Whose numbers to ask about</legend>
+            {DATA_NAMES.map((name) => (
+              <label key={name}>
+                <input
+                  type="radio"
+                  name="data"
+                  checked={name === data}
+                  onChange={() => onSwitch(name)}
+                />
+                <span>{DATA[name].label}</span>
+              </label>
+            ))}
+          </fieldset>
+          <p>{coverage(data, health)}</p>
         </div>
         <form
           ref={form}
@@ -93,9 +111,10 @@ export function AskBand({ ref, question, blocked, health, onChange, onSubmit }: 
   );
 }
 
-function coverage(health: Props["health"]): string {
-  if (health === null) return "Synthetic data";
-  if (health === "failed" || !health.months_covered) return "Synthetic data, months not available";
+function coverage(data: DataName, health: Props["health"]): string {
+  const { kind } = DATA[data];
+  if (health === null) return kind;
+  if (health === "failed" || !health.months_covered) return `${kind}, months not available`;
   const { from, to } = health.months_covered;
-  return `Synthetic data, ${monthName(from)} to ${monthName(to)}`;
+  return `${kind}, ${monthName(from)} to ${monthName(to)}`;
 }

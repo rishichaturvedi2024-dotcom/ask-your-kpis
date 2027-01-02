@@ -15,6 +15,7 @@ const ANSWERS: Record<string, Answer> = {
   flat: fixtures.flat,
   zero: fixtures.zeroBaseline,
   one: fixtures.onePoint,
+  shop: fixtures.shopAnswer,
   not_covered: fixtures.notCovered,
 };
 
@@ -32,7 +33,7 @@ const client: Client = {
     Promise.resolve(state === "empty_down" ? { ...fixtures.health, model: "down" } : fixtures.health),
 };
 
-createRoot(document.getElementById("root")!).render(<App client={client} />);
+createRoot(document.getElementById("root")!).render(<App clients={{ sample: client, shop: client }} />);
 
 if (!state.startsWith("empty")) {
   const question = ANSWERS[state]?.question ?? fixtures.answer.question;

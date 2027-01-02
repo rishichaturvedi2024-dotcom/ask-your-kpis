@@ -9,6 +9,7 @@ import {
   monthName,
   rateDigits,
   scopeTitle,
+  spoken,
   WORD,
 } from "../format";
 import type { Driver, Facts, Followup, Hypothesis, Movement, Unit, Writer } from "../types";
@@ -117,7 +118,7 @@ function Regions({ facts }: { facts: Facts }) {
 }
 
 function noSplit(facts: Facts): string {
-  if (facts.region) return `This answer covers ${facts.region} only, so there is no split.`;
+  if (facts.region) return `This answer covers ${spoken(facts.region)} only, so there is no split.`;
   if (facts.kind === "ratio") {
     return "There is no split by region. This figure is an average or a rate, and those cannot be added up across regions.";
   }

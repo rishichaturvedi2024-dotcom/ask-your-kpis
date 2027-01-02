@@ -24,7 +24,7 @@ function makeFacts(
   const focus = given.trend.at(-1)!;
   const baseline = given.trend[baselineIndex] ?? { period: "2026-02", value: focus.value };
   const { delta, delta_pct } = move("All", focus.value, baseline.value);
-  return { region: null, focus, baseline, delta, delta_pct, by_segment: [], drivers: [], ...given };
+  return { currency: "$", region: null, focus, baseline, delta, delta_pct, by_segment: [], drivers: [], ...given };
 }
 
 const months = (from: string, values: number[]) =>
@@ -189,6 +189,41 @@ export const health: Health = {
   model_name: "qwen2.5-coder:7b",
   writer: "model",
   months_covered: { from: "2025-01", to: "2026-12" },
+};
+
+/** The real shop, as the page holds it: api.ts has turned the unit into pounds. */
+export const shopAnswer: Answer = {
+  ...BASE,
+  kind: "answer",
+  question: "Why did revenue drop in December 2010?",
+  facts: makeFacts({
+    metric: "Revenue",
+    unit: "pounds",
+    currency: "£",
+    kind: "sum",
+    trend: months("2010-09", [878222.61, 1036680.0, 1429553.47, 775572.23]),
+    by_segment: [
+      move("UK", 680414.19, 1202127.12),
+      move("Europe", 88210.04, 199384.55),
+      move("Rest of World", 6948.0, 28041.8),
+    ],
+    drivers: [driver("Orders", "count", "UK", 1365, 2374)],
+  }),
+  sql: SQL,
+  hypothesis: {
+    text: "Most of the change may come from the UK, where revenue fell by 43.4%. Orders in the UK fell by 42.5%, which could be part of the reason.",
+    confidence: "medium",
+  },
+  followup: {
+    id: "orders.UK.2010-12.2010-11",
+    question: "How did orders change in the UK in December 2010?",
+    sql: SQL,
+  },
+};
+
+export const shopHealth: Health = {
+  ...health,
+  months_covered: { from: "2010-01", to: "2011-11" },
 };
 
 export const PROBLEMS: Problem[] = [

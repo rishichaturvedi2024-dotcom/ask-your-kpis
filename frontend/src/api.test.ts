@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { client, ProblemError } from "./api";
+import { clients, ProblemError } from "./api";
 import * as fixtures from "./dev/fixtures";
 
-const { answer, health, notCovered, PROBLEMS } = fixtures;
+const { answer, health, notCovered, shopAnswer, PROBLEMS } = fixtures;
+const client = clients.sample;
 
 const signal = new AbortController().signal;
 const reply = (status: number, body: string) =>
@@ -27,8 +28,8 @@ describe("client", () => {
     expect(calls[0]![0]).toBe("/api/ask");
     expect(calls[1]![0]).toBe("/api/followups/a%2Fb/run");
     const [first, second] = calls.map((call) => JSON.parse(String(call[1]!.body)));
-    expect(first).toEqual({ question: "Why?", session_id: expect.any(String) });
-    expect(second).toEqual({ session_id: first.session_id });
+    expect(first).toEqual({ question: "Why?", session_id: expect.any(String), data: "sample" });
+    expect(second).toEqual({ session_id: first.session_id, data: "sample" });
   });
 
   it.each(PROBLEMS)("passes on $code, with a null question", async (problem) => {
@@ -48,7 +49,7 @@ describe("client", () => {
 
   it("accepts every kind of answer the page is designed for", async () => {
     const answers = Object.values(fixtures).filter(
-      (each) => typeof each === "object" && "usage" in each,
+      (each) => typeof each === "object" && "usage" in each && each !== shopAnswer,
     );
     expect(answers.length).toBeGreaterThan(5);
     for (const each of answers) {
@@ -59,6 +60,24 @@ describe("client", () => {
     expect(await client.health(signal)).toEqual(health);
   });
 
+  it("asks the real shop's data, and gives its money a pound sign", async () => {
+    const sent = { ...shopAnswer, facts: { ...shopAnswer.facts!, unit: "currency" } };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(async (path: string) =>
+        new Response(JSON.stringify(path.startsWith("/api/health") ? health : sent)),
+      ),
+    );
+    expect(await clients.shop.ask("Why?", signal)).toEqual(shopAnswer);
+    expect(await clients.shop.runFollowup("a", signal)).toEqual(shopAnswer);
+    await clients.shop.health(signal);
+    const calls = vi.mocked(fetch).mock.calls;
+    for (const call of calls.slice(0, 2)) {
+      expect(JSON.parse(String(call[1]!.body))).toMatchObject({ data: "shop" });
+    }
+    expect(calls[2]![0]).toBe("/api/health?data=shop");
+  });
+
   const facts = answer.facts!;
   it.each([
     ["an empty object", {}],
@@ -67,6 +86,7 @@ describe("client", () => {
     ["a refusal with facts", { ...notCovered, facts }],
     ["no focus value", { ...answer, facts: { ...facts, focus: { period: "2026-03" } } }],
     ["a figure that is text", { ...answer, facts: { ...facts, delta: "-1" } }],
+    ["an unknown currency", { ...answer, facts: { ...facts, currency: "€" } }],
     ["an unknown unit", { ...answer, facts: { ...facts, unit: "euro" } }],
     ["a month that is no month", { ...answer, facts: { ...facts, trend: [{ period: "2026-13", value: 1 }] } }],
     ["a broken region", { ...answer, facts: { ...facts, by_segment: [{ segment: "West" }] } }],

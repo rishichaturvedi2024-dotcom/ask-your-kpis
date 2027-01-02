@@ -308,6 +308,14 @@ Solid and plain. They look pressable without an effect.
 - **Error:** a sentence in white at weight 600 appears below the box. The box does not change colour.
 - **Count:** the character count shows from 400 of 500 characters.
 
+### Data switch
+
+- **Style:** two halves of one control beside the name, 44px high, with a 2px usual-blue outline and 6px corners. The chosen half is white with ink text, the other is blue with white text. Yellow is for asking, so the switch does not use it.
+- **Behaviour:** two radio buttons. The arrow keys change the choice. The line with the kind of data and its months stands at the far end, or below on a narrow screen, so nothing moves when it changes.
+- **Hover:** the other half goes one step lighter.
+- **Focus:** a 3px white outline around the chosen half.
+- **Phone:** the full width, under the name.
+
 ### Example questions
 
 Full-width rows between Isobar rules. Each has bold text on the left and a yellow arrow tile on the right (48px, or 40px in the side column). On hover the text is underlined and the tile goes pale.

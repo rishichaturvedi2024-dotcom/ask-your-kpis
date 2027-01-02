@@ -31,6 +31,8 @@ html {
   font-variant-numeric: tabular-nums;
   text-size-adjust: 100%;
   scrollbar-color: var(--deep) var(--sky-deep);
+  /* Always there, so the page does not move sideways when a long answer follows a short one. */
+  overflow-y: scroll;
 }
 
 body {
@@ -120,6 +122,17 @@ ul {
   white-space: nowrap;
 }
 
+a {
+  color: var(--deep);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: text-decoration-thickness 150ms ease-out;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
 .small {
   font-size: 0.9375rem;
   color: var(--ink-soft);
@@ -160,9 +173,75 @@ ul {
 .band-top {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 2px 24px;
+  align-items: center;
+  gap: 10px 24px;
+}
+
+/* It changes with the switch, so it stands at the far end, where nothing moves with it. */
+.band-top > p {
+  margin-left: auto;
+}
+
+/* Two halves of one control, in blue and white: yellow is for asking. */
+.switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-width: 0;
+  padding: 0;
+  border: 2px solid var(--deep-line);
+  border-radius: var(--radius);
+}
+
+.switch label {
+  position: relative;
+  cursor: pointer;
+}
+
+.switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.switch span {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 44px;
+  padding: 4px 18px 2px;
+  border-radius: 4px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  transition: background-color 150ms ease-out;
+}
+
+.switch label:hover span {
+  background: #1f4f9f;
+}
+
+.switch :checked + span,
+.switch label:hover :checked + span {
+  background: var(--white);
+  color: var(--ink);
+}
+
+.switch :focus-visible + span {
+  outline: 3px solid var(--white);
+  outline-offset: 4px;
+}
+
+/* Windows high contrast takes the colours away, so the system's own pair marks the choice. */
+@media (forced-colors: active) {
+  .switch :checked + span {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
 }
 
 .name {
@@ -285,6 +364,10 @@ div.side-col {
   container-type: inline-size;
 }
 
+.holds p + .small {
+  margin-top: 10px;
+}
+
 /* Holds the column when there is nothing to put on its left. */
 .grid > .side-col {
   grid-column: -2;
@@ -330,6 +413,7 @@ div.side-col {
 .change {
   font-size: 1.5rem;
   line-height: 1.3;
+  text-wrap: balance;
 }
 
 .change-down b {
@@ -502,7 +586,9 @@ div.side-col {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  a,
   .button,
+  .switch span,
   .arrow {
     transition: none;
   }
@@ -795,6 +881,7 @@ pre code {
   color: var(--ink);
   font: 700 1.75rem/1.25 var(--sans);
   text-align: left;
+  text-wrap: balance;
   cursor: pointer;
 }
 
@@ -930,6 +1017,11 @@ pre code {
     --pad: 32px;
   }
 
+  /* No room beside the switch, so what it holds goes under it. */
+  .band-top > p {
+    width: 100%;
+  }
+
   .grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -947,6 +1039,14 @@ pre code {
 
   .band-inner {
     padding-block: 16px 18px;
+  }
+
+  .band-top > .switch {
+    width: 100%;
+  }
+
+  .switch span {
+    padding-inline: 6px;
   }
 
   .ask {

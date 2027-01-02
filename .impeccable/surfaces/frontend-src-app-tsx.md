@@ -12,7 +12,7 @@ related_targets: []
 - **Audience:** a manager with minutes before a meeting, often on a shared screen in a lit room
 - **Job:** repeat the number with confidence and know which part is a guess
 - **Proof:** the SQL behind every answer, one step away
-- **Constraints:** WCAG 2.1 AA; a rise or fall never by colour alone; synthetic data said on screen
+- **Constraints:** WCAG 2.1 AA; a rise or fall never by colour alone; synthetic or real data said on screen
 
 ## Direction contract
 

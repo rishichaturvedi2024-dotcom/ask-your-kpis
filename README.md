@@ -4,7 +4,16 @@ Ask why a number moved. Get the number, a comparison, and a hypothesis that is c
 
 > "Why did revenue drop in March?"
 
-The model writes the query and suggests a reason. **Code calculates every number**, and a hypothesis that cites a number missing from the facts is thrown away. All data is synthetic.
+The model writes the query and suggests a reason. **Code calculates every number**, and a hypothesis that cites a number missing from the facts is thrown away.
+
+A switch changes whose numbers you ask about:
+
+| | Made-up company (default) | Real shop |
+|---|---|---|
+| Months | January 2025 to December 2026 | January 2010 to November 2011 |
+| Regions | North, South, East, West | UK, Europe, Rest of World |
+| Measures | Revenue, orders, marketing spend, refunds, and new, active and churned customers | Revenue, orders, active customers and refunds, in pounds |
+| Source | `db/generate.py`, with a fixed seed | Monthly totals from [Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii) by Daqing Chen, UCI, CC BY 4.0. [How they were made](specs/001-ask-your-kpis/data-model.md) |
 
 ![The answer screen: revenue fell 14.2% in March 2026, almost all of it in West, with the hypothesis in a striped frame](docs/screenshot.png)
 
@@ -44,7 +53,7 @@ Open http://localhost:8000. The first run creates `.env` with random passwords, 
 5. The model writes a hypothesis from those facts, and code checks every number in it.
 6. The model proposes one follow-up, and code words it so it matches its SQL. It runs only if you click.
 
-`backend/online.py` starts the online copy. It uses rules in place of the model and a read-only SQLite copy of the same data in place of MySQL. `deploy/vercel/` holds the few files the host needs.
+`backend/online.py` starts the online copy. It uses rules in place of the model and a read-only SQLite copy of the same data in place of MySQL. The real shop's totals are read from such a copy in both, so the MySQL login needs no new rights. `deploy/vercel/` holds the few files the host needs.
 
 ## Settings
 
@@ -94,6 +103,7 @@ Tests that need MySQL skip themselves when it is not running.
 - Code rejects any number in a hypothesis that is not in the facts. Each number must belong to a region and a measure that its sentence names, and text about a third month is refused. Directions are read only in simple wording, such as "orders in West fell". A wrong claim in other wording can still get through: of 120 false guesses written to fool the checks, 13 still do. A correct hypothesis may be refused; the numbers still show.
 - With the default model, the app got 93 of 100 questions right on 1 January 2027. Someone who had not seen our questions or rules wrote them, and each was asked once. All 32 that should be refused were. Three answers showed the wrong months, so check the months above the numbers. An earlier unseen set of 60, harder on purpose, scored 54, and three of its questions were answered when they should have been refused. The causes have since been fixed, and all these questions are now practice. That makes 93 the fair score, not the higher one you get by running them again. That test had few questions about a part of a measure, such as "wholesale orders". On 2 January the app showed the general total for 19 of 69 new questions it should have refused, and for 29 of 113 in a second set. The same words that protect the online copy now stop them before the model is asked. Other wording may still get through, so read the measure's name above the answer.
 - The online copy, which has no AI model, got 136 of 160 new questions right on 2 January 2027 (85%). Someone who had not seen our questions or rules wrote them, and each was asked once. It refused 19 it could have answered. One answer was about the wrong measure, and three gave the general total for a question about a part of it. The fifth it was marked down for, the refund rate, is one it does know. An earlier round of 160 scored 88%, but a sceptical tester then found over 100 questions about parts of a measure, such as "orders before 10am", that got the general total. All of these are fixed and are now tests, so 85% is the last fair score.
+- The real shop's data has no marketing spend and no new or lost customers, so those are refused. Many of its orders carry no customer number, so averages per customer are refused too. Its revenue is before refunds.
 - One slip of the keyboard in a month, region or measure is corrected, or the app asks what you meant. A slip it does not notice can still give you another month, or all regions.
 - The local model answers about one question at a time. Sixteen asked at once were all right, but the last took three minutes.
 
