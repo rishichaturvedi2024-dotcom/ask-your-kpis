@@ -1,19 +1,30 @@
 :root {
-  --deep: #0b3c8c;
-  --deep-line: #7f9fd0;
-  --sky: #dceaf6;
-  --sky-deep: #c3d9ec;
-  --line: #a9c4de;
-  --ink: #0a1f44;
-  --ink-soft: #33496f;
-  --yellow: #ffd21f;
-  --yellow-press: #f2bd00;
-  --yellow-pale: #ffe98a;
-  --fall: #c8102e;
-  --fall-text: #a80d24;
+  --pine: #12382c;
+  --pine-deep: #0b261d;
+  --pine-hover: #1d4d3d;
+  --pine-line: #7fa393;
+  --ground: #e6eee2;
+  --ground-deep: #cfdcc9;
+  --area: #d9e9d2;
+  --line: #c9d6c4;
+  --ink: #10241c;
+  --ink-soft: #455a4f;
+  /* Lime is for the Ask button only. */
+  --lime: #c6ee5c;
+  --lime-pale: #daf78f;
+  --lime-press: #aed63f;
+  --fall: #c4222f;
+  --fall-text: #a81a27;
+  --fall-area: #f3c9c6;
+  --rise: #2b764e;
+  --rise-text: #1f5f3d;
+  --rise-area: #a9d3a0;
+  /* The leaf is for a hypothesis only. */
+  --leaf: #fff1d6;
+  --leaf-edge: #a86200;
   --white: #fff;
-  --radius: 6px;
-  --pad: 56px;
+  --radius: 8px;
+  --pad: 32px;
   --sans: "Overpass", system-ui, sans-serif;
   --mono: "Overpass Mono", ui-monospace, Consolas, monospace;
   color-scheme: light;
@@ -25,26 +36,30 @@
 }
 
 html {
-  background: var(--sky);
+  background: var(--ground);
   color: var(--ink);
   font: 400 100%/1.45 var(--sans);
   font-variant-numeric: tabular-nums;
   text-size-adjust: 100%;
-  scrollbar-color: var(--deep) var(--sky-deep);
+  scrollbar-color: var(--pine) var(--ground-deep);
+  /* Always there, so the page does not move sideways when a long answer follows a short one. */
+  overflow-y: scroll;
 }
 
 body {
   font-size: 1.0625rem;
 }
 
+/* The rail is for asking. Everything beside it is the answer. */
 #root {
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  display: grid;
+  grid-template-columns: 330px minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
   min-height: 100vh;
 }
 
 main {
-  flex: 1;
   overflow-wrap: break-word;
 }
 
@@ -70,7 +85,7 @@ main > * {
 }
 
 ::selection {
-  background: var(--deep);
+  background: var(--pine);
   color: var(--white);
 }
 
@@ -120,6 +135,17 @@ ul {
   white-space: nowrap;
 }
 
+a {
+  color: var(--pine);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  transition: text-decoration-thickness 150ms ease-out;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
 .small {
   font-size: 0.9375rem;
   color: var(--ink-soft);
@@ -133,79 +159,145 @@ ul {
   font-size: 1.25rem;
 }
 
-/* Ask band */
+/* Rail */
 
-.band {
-  background: var(--deep);
+.rail {
+  grid-row: 1 / -1;
+  background: var(--pine);
   color: var(--white);
 }
 
-.band ::selection {
-  background: var(--yellow);
+.rail ::selection {
+  background: var(--lime);
   color: var(--ink);
 }
 
-.band-inner,
-.page {
-  width: 100%;
-  max-width: 1600px;
-  margin-inline: auto;
-  padding-inline: var(--pad);
-}
-
-.band-inner {
-  padding-block: 24px 30px;
-}
-
-.band-top {
+.rail-inner {
+  position: sticky;
+  top: 0;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 2px 24px;
+  flex-direction: column;
+  min-height: 100vh;
+  max-height: 100vh;
+  padding: 28px 24px 24px;
+  overflow-y: auto;
+  scrollbar-color: var(--pine-line) var(--pine);
+}
+
+.rail-top {
+  display: grid;
+  gap: 18px;
 }
 
 .name {
-  font-size: 1.5rem;
+  font-size: 1.75rem;
   font-weight: 900;
+  line-height: 1.1;
+}
+
+/* Two halves of one control, in pine and white: lime is for asking. */
+.switch {
+  display: grid;
+  grid-template-columns: auto auto;
+  min-width: 0;
+  padding: 0;
+  border: 2px solid var(--pine-line);
+  border-radius: var(--radius);
+}
+
+.switch label {
+  position: relative;
+  cursor: pointer;
+}
+
+.switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.switch span {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  min-height: 44px;
+  padding: 4px 8px 2px;
+  border-radius: 4px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  transition: background-color 150ms ease-out;
+}
+
+.switch label:hover span {
+  background: var(--pine-hover);
+}
+
+.switch :checked + span,
+.switch label:hover :checked + span {
+  background: var(--white);
+  color: var(--ink);
+}
+
+.switch :focus-visible + span {
+  outline: 3px solid var(--white);
+  outline-offset: 4px;
+}
+
+/* Windows high contrast takes the colours away, so the system's own pair marks the choice. */
+@media (forced-colors: active) {
+  .switch :checked + span {
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
 }
 
 .ask {
-  display: flex;
-  align-items: stretch;
-  gap: 12px;
-  margin-top: 18px;
+  display: grid;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.ask label {
+  font-weight: 700;
 }
 
 .ask textarea {
-  flex: 1;
+  width: 100%;
   min-width: 0;
+  min-height: 7.6rem;
   max-height: 40vh;
   /* Overpass sits high in its line, so text needs a little more room above than below. */
-  padding: 18px 20px 14px;
+  padding: 16px 16px 12px;
   border: 0;
   border-radius: var(--radius);
   background: var(--white);
   color: var(--ink);
-  caret-color: var(--deep);
-  font: 400 1.375rem/1.4 var(--sans);
+  caret-color: var(--pine);
+  font: 400 1.3125rem/1.35 var(--sans);
   resize: none;
 }
 
 .ask textarea::placeholder {
-  color: #51658a;
+  color: #566b60;
   opacity: 1;
 }
 
-.band :focus-visible {
+.rail :focus-visible {
   outline-color: var(--white);
 }
 
 /* Always on the page, because a screen reader only announces a change in what is already there. */
 .ask-notes {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 24px;
+  gap: 0 16px;
   font-weight: 600;
 }
 
@@ -218,56 +310,116 @@ ul {
   white-space: nowrap;
 }
 
+.rail-examples {
+  margin-top: 30px;
+}
+
+.rail-examples h2 {
+  font-size: 1.0625rem;
+}
+
+.rail-examples .examples {
+  margin-top: 10px;
+}
+
+.rail .examples li,
+.rail .examples li:last-child {
+  border-color: #35594b;
+}
+
+.rail-examples .examples button {
+  min-height: 44px;
+  padding: 11px 0 9px;
+  color: var(--white);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.rail-examples .arrow {
+  display: none;
+}
+
+.coverage {
+  margin-top: auto;
+  padding-top: 24px;
+  color: #c9dbd1;
+  font-size: 0.9375rem;
+}
+
 .button {
   min-height: 48px;
-  padding: 10px 24px;
+  padding: 12px 22px 10px;
   border: 0;
   border-radius: var(--radius);
-  background: var(--yellow);
-  color: var(--ink);
+  background: var(--pine);
+  color: var(--white);
   font: 700 1.0625rem/1.2 var(--sans);
   cursor: pointer;
   transition: background-color 150ms ease-out;
 }
 
-.ask .button {
-  padding-inline: 36px;
-  font-size: 1.125rem;
-}
-
 .button:hover {
-  background: var(--yellow-pale);
+  background: #24604c;
 }
 
 .button:active {
-  background: var(--yellow-press);
+  background: var(--pine-deep);
+}
+
+.ask .button {
+  min-height: 54px;
+  background: var(--lime);
+  color: var(--ink);
+  font-size: 1.1875rem;
+}
+
+.ask .button:hover {
+  background: var(--lime-pale);
+}
+
+.ask .button:active {
+  background: var(--lime-press);
 }
 
 .button-quiet {
-  border: 2px solid var(--ink);
+  border: 2px solid var(--pine);
   background: transparent;
+  color: var(--ink);
 }
 
 .button-quiet:hover {
-  background: var(--white);
+  background: var(--area);
 }
 
 .button-quiet:active {
-  background: var(--sky-deep);
+  background: var(--ground-deep);
 }
 
-/* Grid */
+/* Page */
 
 .page {
-  padding-block: 32px;
+  width: 100%;
+  max-width: 1560px;
+  padding: 26px var(--pad);
+}
+
+.panel {
+  min-width: 0;
+  padding: 20px 22px;
+  border-radius: 10px;
+  background: var(--white);
 }
 
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
-  gap: 36px 56px;
+  gap: 18px;
   align-items: start;
+}
+
+.grid > .panel {
+  padding: 26px 28px;
 }
 
 .main-col,
@@ -278,11 +430,11 @@ ul {
 div.side-col {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 22px;
+  gap: 18px;
 }
 
-.main-col {
-  container-type: inline-size;
+.holds p + .small {
+  margin-top: 10px;
 }
 
 /* Holds the column when there is nothing to put on its left. */
@@ -290,9 +442,61 @@ div.side-col {
   grid-column: -2;
 }
 
-/* The right column runs past the chart, so the table can follow the chart directly. */
-.answer > .side-col {
-  grid-row: 1 / span 2;
+/* The answer comes first: the number, with the reason beside it. Then the graph, at full width. */
+.answer {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.answer > * {
+  grid-column: span 6;
+}
+
+.result {
+  min-width: 0;
+  align-self: start;
+}
+
+.answer > .chart,
+.answer > .chart-none {
+  grid-column: 1 / -1;
+}
+
+.answer > :is(.where, .drivers) {
+  grid-column: 1 / span 7;
+}
+
+/* The follow-up and its SQL run past the regions, so the table can sit beside them. */
+.answer > .next {
+  display: grid;
+  grid-column: 8 / -1;
+  grid-row: 3 / span 2;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-content: start;
+}
+
+.drivers {
+  align-self: start;
+  container-type: inline-size;
+}
+
+.sql-panel {
+  padding-block: 8px;
+}
+
+.headline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 28px;
+  container-type: inline-size;
+}
+
+.headline > .lead,
+.headline > .small {
+  width: 100%;
 }
 
 .lead {
@@ -308,8 +512,32 @@ div.side-col {
   margin: 6px 0 0;
 }
 
+/* Where there is no graph, a landscape stands in its place. */
+.hills {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 330px;
+  width: calc(100% - 330px);
+  height: min(36vh, 340px);
+}
+
+.hill-far {
+  fill: #d3e3cb;
+}
+
+.hill-near {
+  fill: #bdd6b2;
+}
+
+main > *,
 .foot {
-  padding-block: 20px 28px;
+  position: relative;
+  z-index: 1;
+}
+
+.foot {
+  padding-block: 0 24px;
   color: var(--ink-soft);
   font-size: 0.9375rem;
 }
@@ -318,22 +546,31 @@ div.side-col {
 
 .number {
   /* Large glyphs carry visible space on their left, so this lines them up with the text. */
-  margin: 10px 0 0 -0.035em;
-  font-size: 6.5rem;
+  margin: 2px 0 0 -0.035em;
+  font-size: 5.5rem;
   /* A long figure shrinks to stay on one line. 0.62em covers the widest digit. */
-  font-size: clamp(2.5rem, calc(100cqi / (var(--chars) * 0.62)), 6.5rem);
+  font-size: clamp(2.5rem, calc(100cqi / (var(--chars) * 0.62)), 5.5rem);
   font-weight: 900;
-  line-height: 1.1;
+  line-height: 1.05;
   letter-spacing: -0.03em;
 }
 
 .change {
-  font-size: 1.5rem;
+  font-size: 1.375rem;
   line-height: 1.3;
+}
+
+.change b {
+  display: block;
+  font-size: 1.5rem;
 }
 
 .change-down b {
   color: var(--fall-text);
+}
+
+.change-up b {
+  color: var(--rise-text);
 }
 
 .change + .small {
@@ -344,18 +581,21 @@ div.side-col {
   width: 0.72em;
   height: 0.6em;
   margin-right: 0.35em;
-  fill: var(--deep);
+  fill: var(--rise);
 }
 
 .tri-down {
   fill: var(--fall);
 }
 
-/* Chart */
+/* Chart: the line stands on its own area, with the change printed under every stretch. */
 
-.chart,
-.chart-none {
-  margin-top: 24px;
+.chart {
+  padding-bottom: 8px;
+}
+
+.strip-note {
+  margin-top: 2px;
 }
 
 .chart figcaption {
@@ -386,6 +626,55 @@ div.side-col {
   font-weight: 700;
 }
 
+.area {
+  fill: var(--area);
+}
+
+.area-down {
+  fill: var(--fall-area);
+}
+
+.area-up {
+  fill: var(--rise-area);
+}
+
+.step rect {
+  fill: #e1e9dd;
+}
+
+.plot .step text {
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+
+.step-down-1 rect {
+  fill: #f6d8d4;
+}
+
+.step-down-2 rect {
+  fill: #eda9a2;
+}
+
+.step-down-3 rect {
+  fill: var(--fall);
+}
+
+.step-up-1 rect {
+  fill: #d0e5c8;
+}
+
+.step-up-2 rect {
+  fill: #a3cf97;
+}
+
+.step-up-3 rect {
+  fill: var(--rise);
+}
+
+.plot :is(.step-down-3, .step-up-3) text {
+  fill: var(--white);
+}
+
 .gridline,
 .axis,
 .cursor,
@@ -407,18 +696,18 @@ div.side-col {
 }
 
 .trend {
-  stroke: var(--deep);
+  stroke: var(--pine);
   stroke-width: 5;
   stroke-linejoin: round;
 }
 
 .front-line {
-  stroke: var(--deep);
+  stroke: var(--rise);
   stroke-width: 3;
 }
 
 .front-marks {
-  fill: var(--deep);
+  fill: var(--rise);
 }
 
 .front-down .front-line {
@@ -432,20 +721,21 @@ div.side-col {
 .plot .front-label {
   font-size: 1rem;
   font-weight: 700;
-  stroke: var(--sky);
-  stroke-width: 5px;
-  paint-order: stroke;
+  fill: var(--white);
 }
 
 .dot-baseline {
-  fill: var(--sky);
-  stroke: var(--deep);
+  fill: var(--white);
+  stroke: var(--pine);
   stroke-width: 3;
 }
 
-.dot-up,
 .dot-flat {
-  fill: var(--deep);
+  fill: var(--pine);
+}
+
+.dot-up {
+  fill: var(--rise);
 }
 
 .dot-down {
@@ -502,7 +792,9 @@ div.side-col {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  a,
   .button,
+  .switch span,
   .arrow {
     transition: none;
   }
@@ -523,12 +815,42 @@ div.side-col {
   grid-column: 1 / -1;
   grid-template-columns: subgrid;
   align-items: center;
-  min-height: 39px;
+  min-height: 38px;
   border-top: 1px solid var(--line);
 }
 
 .regions li > span:first-child {
   white-space: nowrap;
+}
+
+.where {
+  container-type: inline-size;
+}
+
+/* Too narrow for a bar beside the figures, so each bar takes a line of its own. */
+@container (max-width: 350px) {
+  .regions {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .regions li {
+    padding: 7px 0 9px;
+    row-gap: 3px;
+  }
+
+  .regions .bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .regions .region-flat {
+    grid-column: 2 / -1;
+  }
+
+  .regions .bar > span {
+    height: 12px;
+    transform: none;
+  }
 }
 
 /* A phone with very large text. The em here is the reader's own text size. */
@@ -556,7 +878,7 @@ div.side-col {
   min-width: 3px;
   height: 16px;
   border-radius: 2px;
-  background: var(--deep);
+  background: var(--rise);
   /* Level with the capitals beside it. */
   transform: translateY(-2px);
   forced-color-adjust: none;
@@ -574,30 +896,18 @@ section > h2 + p {
   margin-top: 6px;
 }
 
-/* Hypothesis: the stripe is only ever a frame, so text stays on plain white. */
+/* Hypothesis: the only thing on a tinted, dashed leaf. Nothing measured may look like it. */
 
 .guess,
-.key-striped {
-  background: repeating-linear-gradient(
-    135deg,
-    var(--yellow) 0 10px,
-    var(--yellow-pale) 10px 20px
-  );
-  forced-color-adjust: none;
+.key-dashed {
+  border: 2px dashed var(--leaf-edge);
+  background: var(--leaf);
 }
 
 .guess {
-  padding: 12px;
-  border-radius: 8px;
-}
-
-.guess > div {
-  /* Only the stripe keeps its own colors. The text follows the reader's contrast settings. */
-  forced-color-adjust: auto;
-  padding: 16px 20px;
-  border-radius: 4px;
-  background: var(--white);
-  color: var(--ink);
+  min-width: 0;
+  padding: 18px 20px;
+  border-radius: 10px;
 }
 
 .guess p {
@@ -656,12 +966,15 @@ tbody th {
 }
 
 .months {
-  max-width: 26rem;
+  max-width: 36rem;
 }
 
-.months :is(td, th:last-child) {
-  padding-right: 0;
+.months :is(td, th:not(:first-child)) {
   text-align: right;
+}
+
+.months :is(td, th):last-child {
+  padding-right: 0;
 }
 
 /* Disclosure and SQL */
@@ -710,8 +1023,8 @@ pre {
   padding: 14px 16px;
   overflow: auto;
   border-radius: var(--radius);
-  background: var(--white);
-  font: 400 0.9375rem/1.5 var(--mono);
+  background: var(--ground);
+  font: 400 0.875rem/1.5 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -765,7 +1078,7 @@ pre code {
   padding: 14px 18px;
   border: 2px solid var(--ink);
   border-radius: var(--radius);
-  background: var(--white);
+  background: var(--ground);
 }
 
 /* Empty, loading, problem */
@@ -795,6 +1108,7 @@ pre code {
   color: var(--ink);
   font: 700 1.75rem/1.25 var(--sans);
   text-align: left;
+  text-wrap: balance;
   cursor: pointer;
 }
 
@@ -815,15 +1129,16 @@ pre code {
   height: 48px;
   padding: 11px;
   border-radius: var(--radius);
-  background: var(--yellow);
+  background: var(--area);
   fill: none;
-  stroke: var(--ink);
+  stroke: var(--pine);
   stroke-width: 2.5;
   transition: background-color 150ms ease-out;
 }
 
 .examples button:hover .arrow {
-  background: var(--yellow-pale);
+  background: var(--pine);
+  stroke: var(--white);
 }
 
 .side-col .arrow {
@@ -847,16 +1162,12 @@ pre code {
 }
 
 .key-solid,
-.key-striped {
+.key-dashed {
   display: block;
-  height: 20px;
-  margin-bottom: 8px;
-  border-radius: 2px;
-}
-
-.key-solid {
-  background: var(--deep);
-  forced-color-adjust: none;
+  width: 100%;
+  height: 48px;
+  margin-bottom: 10px;
+  border-radius: 4px;
 }
 
 .elapsed {
@@ -888,7 +1199,7 @@ pre code {
   height: 16px;
   overflow: hidden;
   border-radius: 2px;
-  background: var(--sky-deep);
+  background: var(--ground-deep);
 }
 
 .ruler-track span {
@@ -897,12 +1208,12 @@ pre code {
 }
 
 .ruler-usual {
-  background: var(--deep-line);
+  background: var(--pine-line);
 }
 
 .ruler-fill {
   left: 0;
-  background: var(--deep);
+  background: var(--pine);
 }
 
 .ruler + .prose {
@@ -925,9 +1236,91 @@ pre code {
   line-height: 1.15;
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1340px) {
+  #root {
+    grid-template-columns: 290px minmax(0, 1fr);
+  }
+
   :root {
-    --pad: 32px;
+    --pad: 24px;
+  }
+
+  .rail-inner {
+    padding-inline: 20px;
+  }
+
+  .hills {
+    left: 290px;
+    width: calc(100% - 290px);
+  }
+
+  .switch span {
+    font-size: 0.9375rem;
+  }
+
+  .ask label {
+    font-size: 0.9375rem;
+    letter-spacing: -0.01em;
+  }
+
+  /* The number and the reason still share a row. The rest goes under the graph. */
+  .answer > :is(.where, .next, .drivers) {
+    grid-column: 1 / -1;
+    grid-row: auto;
+  }
+}
+
+/* No room for a rail, so asking moves to the top. */
+@media (max-width: 1000px) {
+  #root {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+  }
+
+  .rail {
+    grid-row: auto;
+  }
+
+  .rail-inner {
+    position: static;
+    min-height: 0;
+    max-height: none;
+    padding: 18px var(--pad);
+  }
+
+  .rail-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px 24px;
+  }
+
+  .ask {
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin-top: 14px;
+  }
+
+  .ask label {
+    grid-column: 1 / -1;
+  }
+
+  .ask textarea {
+    min-height: 0;
+  }
+
+  .ask .button {
+    padding-inline: 34px;
+  }
+
+  /* The answer comes first here. The examples are on the start page. */
+  .rail-examples {
+    display: none;
+  }
+
+  .coverage {
+    margin-top: 12px;
+    padding-top: 0;
   }
 
   .grid {
@@ -936,36 +1329,57 @@ pre code {
 
   .grid > .side-col {
     grid-column: 1;
-    grid-row: auto;
+  }
+
+  .hills {
+    left: 0;
+    width: 100%;
+    height: 160px;
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 700px) {
   :root {
     --pad: 16px;
   }
 
-  .band-inner {
-    padding-block: 16px 18px;
+  .rail-top > .switch {
+    width: 100%;
+    grid-template-columns: 1fr 1fr;
   }
 
   .ask {
-    flex-direction: column;
-    gap: 10px;
-    margin-top: 12px;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .ask textarea {
-    flex: none;
-    padding: 14px 16px 12px;
+    padding: 14px 14px 10px;
     font-size: 1.1875rem;
   }
 
   .page {
-    padding-block: 22px;
+    padding-block: 20px;
   }
 
-  .change {
+  .foot {
+    padding-block: 0 20px;
+  }
+
+  .answer {
+    gap: 14px;
+  }
+
+  .answer > * {
+    grid-column: 1 / -1;
+  }
+
+  .panel,
+  .grid > .panel {
+    padding: 16px;
+  }
+
+  .change,
+  .change b {
     font-size: 1.1875rem;
   }
 
@@ -989,5 +1403,9 @@ pre code {
 
   .drivers :is(th, td) {
     padding-right: 6px;
+  }
+
+  .months :is(th, td):not(:last-child) {
+    padding-right: 10px;
   }
 }

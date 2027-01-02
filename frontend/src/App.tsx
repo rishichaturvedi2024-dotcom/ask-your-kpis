@@ -3,11 +3,13 @@ import type { Client } from "./api";
 import { AnswerView } from "./components/AnswerView";
 import { AskBand, LIMIT, lengthOf } from "./components/AskBand";
 import { EmptyState } from "./components/EmptyState";
+import { Hills } from "./components/Hills";
 import { Loading } from "./components/Loading";
 import { NotCovered } from "./components/NotCovered";
 import { PROBLEM_TITLE, ProblemView } from "./components/ProblemView";
+import { DATA, saveData, savedData } from "./data";
 import { summary } from "./format";
-import type { Health, Writer } from "./types";
+import type { DataName, Health, Writer } from "./types";
 import { useAsk, type Pending, type Shown } from "./useAsk";
 
 /** kept: the box still holds the question that was cancelled. */
@@ -16,12 +18,15 @@ type Cancelled = "kept" | "other" | null;
 /** How often to ask again while something is down, in milliseconds. */
 const RECHECK = 10_000;
 
-export function App({ client }: { client: Client }) {
+export function App({ clients }: { clients: Record<DataName, Client> }) {
+  const [data, setData] = useState(savedData);
   const [question, setQuestion] = useState("");
   const [blocked, setBlocked] = useState(false);
   const [cancelled, setCancelled] = useState<Cancelled>(null);
-  const { shown, pending, ask, runFollowup, cancel, showEarlier } = useAsk(client);
-  const health = useHealth(client, shown);
+  // Each data set keeps its own last answer, so switching back and forth loses nothing.
+  const asked = { sample: useAsk(clients.sample), shop: useAsk(clients.shop) };
+  const { shown, pending, ask, runFollowup, cancel, showEarlier } = asked[data];
+  const health = useHealth(clients[data], shown);
   const writer = health && health !== "failed" ? health.writer : undefined;
   const box = useRef<HTMLTextAreaElement>(null);
   const main = useRef<HTMLElement>(null);
@@ -54,6 +59,15 @@ export function App({ client }: { client: Client }) {
     void ask(asked);
   }
 
+  function switchTo(next: DataName) {
+    if (next === data) return;
+    if (pending) cancel();
+    setBlocked(false);
+    setCancelled(null);
+    setData(next);
+    saveData(next);
+  }
+
   function goBack() {
     setCancelled(null);
     showEarlier();
@@ -70,12 +84,19 @@ export function App({ client }: { client: Client }) {
         ref={box}
         question={question}
         blocked={blocked}
+        data={data}
         health={health}
         onChange={(text) => {
           setQuestion(text);
           setBlocked(false);
         }}
         onSubmit={() => submit(question)}
+        onSwitch={switchTo}
+        onPick={
+          !pending && (shown.kind === "empty" || (shown.kind === "answer" && !shown.answer.facts))
+            ? undefined
+            : fillAndAsk
+        }
       />
       <main ref={main} className="page">
         {pending ? (
@@ -91,7 +112,7 @@ export function App({ client }: { client: Client }) {
             }}
           />
         ) : shown.kind === "empty" ? (
-          <EmptyState health={health} onPick={fillAndAsk} />
+          <EmptyState data={data} health={health} onPick={fillAndAsk} />
         ) : shown.kind === "problem" ? (
           <ProblemView
             problem={shown.problem}
@@ -114,12 +135,14 @@ export function App({ client }: { client: Client }) {
           />
         ) : (
           <NotCovered
+            data={data}
             shown={shown}
             onPick={fillAndAsk}
             onEarlier={shown.earlier ? goBack : undefined}
           />
         )}
       </main>
+      {(pending || shown.kind !== "answer" || !shown.answer.facts) && <Hills />}
       <footer className="page foot">
         <p>
           {writer === "rules"
@@ -127,7 +150,8 @@ export function App({ client }: { client: Client }) {
             : writer === "model"
               ? "A model writes the query and the hypothesis."
               : ""}{" "}
-          Code calculates every number. All data is synthetic.
+          Code calculates every number.{" "}
+          {data === "sample" ? "All data is synthetic." : `The data is real: ${DATA.shop.source?.name}.`}
         </p>
       </footer>
       <p role="status" className="sr-only">
@@ -160,7 +184,8 @@ function announcement(
 
 /** Null while loading. Asked again after each result, and now and then, while something is down. */
 function useHealth(client: Client, shown: Shown): Health | "failed" | null {
-  const [health, setHealth] = useState<Health | "failed" | null>(null);
+  const [known, setKnown] = useState(new Map<Client, Health | "failed">());
+  const health = known.get(client) ?? null;
   const settled =
     health !== null && health !== "failed" && health.db === "ok" && health.model === "ok";
   const wanted = useRef(true);
@@ -179,10 +204,9 @@ function useHealth(client: Client, shown: Shown): Health | "failed" | null {
   useEffect(() => {
     if (!wanted.current) return;
     const own = new AbortController();
-    client.health(own.signal).then(
-      (found) => !own.signal.aborted && setHealth(found),
-      () => !own.signal.aborted && setHealth("failed"),
-    );
+    const learn = (found: Health | "failed") =>
+      !own.signal.aborted && setKnown((now) => new Map(now).set(client, found));
+    client.health(own.signal).then(learn, () => learn("failed"));
     return () => own.abort();
   }, [client, shown, round]);
   return health;

@@ -9,6 +9,7 @@ import {
   monthName,
   rateDigits,
   scopeTitle,
+  spoken,
   WORD,
 } from "../format";
 import type { Driver, Facts, Followup, Hypothesis, Movement, Unit, Writer } from "../types";
@@ -38,15 +39,15 @@ export function AnswerView({ shown, facts, writer, modelName, draft, onRunFollow
   const { answer } = shown;
   const written = writer ? WRITTEN[writer] : "Checked by code";
   return (
-    <div className="grid answer">
-      <section className="main-col">
+    <div className="answer">
+      <section className="result">
         {(shown.nameQuestion || draft.trim() !== answer.question) && <p className="asked">Answer to: {answer.question}</p>}
         <Headline facts={facts} />
-        <TrendChart facts={facts} />
       </section>
-      <div className="side-col">
-        <Regions facts={facts} />
-        <Guess hypothesis={answer.hypothesis} writer={writer} modelName={modelName} />
+      <Guess hypothesis={answer.hypothesis} writer={writer} modelName={modelName} />
+      <TrendChart facts={facts} />
+      <Regions facts={facts} />
+      <div className="next">
         {answer.followup && (
           <FollowupOffer
             shown={shown}
@@ -56,11 +57,13 @@ export function AnswerView({ shown, facts, writer, modelName, draft, onRunFollow
           />
         )}
         {answer.sql && (
-          <SqlBlock
-            title="Show the SQL behind this answer"
-            sql={answer.sql}
-            note={`${written}, and run with read-only access.`}
-          />
+          <div className="panel sql-panel">
+            <SqlBlock
+              title="Show the SQL behind this answer"
+              sql={answer.sql}
+              note={`${written}, and run with read-only access.`}
+            />
+          </div>
         )}
       </div>
       {facts.drivers.length > 0 && <Drivers facts={facts} />}
@@ -74,7 +77,7 @@ function Headline({ facts }: { facts: Facts }) {
   const value = formatValue(facts.focus.value, facts.unit, digits);
   const { change, against } = changeParts(facts);
   return (
-    <>
+    <div className="headline">
       <h2 className="lead" tabIndex={-1} data-focus="">
         {scopeTitle(facts)}
       </h2>
@@ -82,13 +85,16 @@ function Headline({ facts }: { facts: Facts }) {
         <span>{value}</span>
       </p>
       <p className={`change change-${way}`}>
-        <Triangle way={way} />
-        <b>{change}</b> {against}
+        <b>
+          <Triangle way={way} />
+          {change}
+        </b>{" "}
+        <span>{against}</span>
       </p>
       {facts.delta_pct === null && facts.unit !== "percent" && way !== "flat" && (
         <p className="small">There is no percentage, because the earlier figure is zero.</p>
       )}
-    </>
+    </div>
   );
 }
 
@@ -96,7 +102,7 @@ function Regions({ facts }: { facts: Facts }) {
   const moves = facts.by_segment;
   const most = Math.max(...moves.map((move) => Math.abs(move.delta)), 0);
   return (
-    <section>
+    <section className="panel where">
       <h2>Where it moved</h2>
       {moves.length > 1 ? (
         <>
@@ -117,7 +123,7 @@ function Regions({ facts }: { facts: Facts }) {
 }
 
 function noSplit(facts: Facts): string {
-  if (facts.region) return `This answer covers ${facts.region} only, so there is no split.`;
+  if (facts.region) return `This answer covers ${spoken(facts.region)} only, so there is no split.`;
   if (facts.kind === "ratio") {
     return "There is no split by region. This figure is an average or a rate, and those cannot be added up across regions.";
   }
@@ -170,7 +176,7 @@ function Guess({
 }) {
   if (!hypothesis) {
     return (
-      <section>
+      <section className="panel">
         <h2>No hypothesis this time</h2>
         <p>
           No explanation passed the checks, so none is shown. The figures are not affected.
@@ -180,7 +186,6 @@ function Guess({
   }
   return (
     <section className="guess">
-      <div>
         <h2>Hypothesis, not a measurement</h2>
         <p>{hypothesis.text}</p>
         <p className="confidence">{CONFIDENCE[hypothesis.confidence]}</p>
@@ -190,7 +195,6 @@ function Guess({
         {writer === "model" && (
           <p className="small">Written by a model{modelName ? `, ${modelName}` : ""}.</p>
         )}
-      </div>
     </section>
   );
 }
@@ -201,7 +205,7 @@ function Drivers({ facts }: { facts: Facts }) {
   const name = (segment: string) =>
     segment === "All" ? (facts.region ?? "All regions") : segment;
   return (
-    <section className="main-col drivers">
+    <section className="panel drivers">
       <h2 id="drivers">What else moved</h2>
       <p className="small">
         Measured, {monthName(facts.focus.period)} against {monthName(facts.baseline.period)}. Moving
@@ -278,7 +282,7 @@ function FollowupOffer({
 }) {
   const problem = shown.followupProblem;
   return (
-    <section className="followup">
+    <section className="panel followup">
       <h2>Suggested follow-up</h2>
       <p className="followup-question">{followup.question}</p>
       {problem && (
@@ -302,7 +306,7 @@ function FollowupOffer({
           {shown.followupState === "sent" && "You stopped this after it was sent. "}
           It cannot be run again.
           {problem?.code !== "session_limit" &&
-            " To get its answer, type the question in the box above."}
+            " To get its answer, type it in the question box."}
         </p>
       )}
       <SqlBlock

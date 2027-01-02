@@ -5,8 +5,10 @@ are called April, and "may" and "march" as verbs.
 """
 
 import re
+from functools import cache
 
 from backend.contracts import REGIONS
+from backend.datasets import current, written
 from backend.hypothesis import MONTH_NAME
 from backend.metric import asked_metric, mentions
 from backend.spelling import is_a_slip
@@ -143,7 +145,8 @@ def tidy(question: str, last: str) -> str:
     text = text.translate({0x2018: "'", 0x2019: "'", 0x2010: "-", 0x2011: "-", 0x2012: "-",
                            0x2013: "-", 0x2014: " - ", 0x2212: "-"})  # fmt: skip
     names = {name[0]: name for name in REGIONS}
-    text = _LETTER.sub(lambda match: f"{names[match[1]]} ", text)
+    if current().regions == REGIONS:
+        text = _LETTER.sub(lambda match: f"{names[match[1]]} ", text)
     year = int(last[:4])
     text = _RUN_TOGETHER.sub(r"\1-\2", text)
     text = _JOINED_YEAR.sub(r"\1 \2", text)
@@ -235,7 +238,7 @@ def _adds_to_it(later: str) -> bool:
         return True
     if _A_STORY.search(later) or _GREETING.match(later):
         return False
-    names_region = re.search(rf"\b(?:{'|'.join(REGIONS)})\b", later)
+    names_region = re.search(rf"\b(?:{'|'.join(current().regions)})\b", later)
     return bool(names_region or _names_a_month(later) or _names_a_measure(later))
 
 
@@ -259,7 +262,7 @@ _CORRECTS = re.compile(
 
 
 def _names_a_region(text: str) -> bool:
-    return bool(re.search(rf"\b(?:{'|'.join(REGIONS)})\b", text, re.IGNORECASE))
+    return bool(re.search(rf"\b(?:{'|'.join(current().regions)})\b", text, re.IGNORECASE))
 
 
 _PARTS = (_names_a_month, _names_a_measure, _names_a_region)
@@ -270,7 +273,11 @@ _OWN_REGION = re.compile(
     r"|responsible|patch|territory|team|hello from|hi from|calling from|writing from|about)\b",
     re.IGNORECASE,
 )
-_A_REGION = re.compile(rf"\b({'|'.join(REGIONS)})\b(?! (?!Region|Team|Side)[A-Z])", re.IGNORECASE)
+
+
+@cache
+def _a_region(regions: tuple[str, ...]) -> re.Pattern[str]:
+    return re.compile(rf"\b({'|'.join(regions)})\b(?! (?!Region|Team|Side)[A-Z])", re.IGNORECASE)
 
 
 def region_in_passing(question: str) -> tuple[str, bool] | None:
@@ -279,8 +286,9 @@ def region_in_passing(question: str) -> tuple[str, bool] | None:
     "I run the West. How did revenue do?" is about the West. "We opened a shop in the West. How did
     revenue do?" may not be.
     """
-    found = [(part, _A_REGION.findall(part)) for part in _sentences(question)]
-    names = {name.capitalize() for _, regions in found for name in regions}
+    a_region = _a_region(current().regions)
+    found = [(part, a_region.findall(part)) for part in _sentences(question)]
+    names = {written(name) for _, regions in found for name in regions}
     if len(names) != 1:
         return None
     return names.pop(), any(regions and _OWN_REGION.search(part) for part, regions in found)
@@ -358,15 +366,16 @@ def other_place(question: str) -> str | None:
         return None  # capitals everywhere tell nothing
     for match in _NEIGHBOUR.finditer(question):
         first, _, second = match.group().replace("-", " ").partition(" ")
-        known = second.lower() in _PLAIN_AFTER or second in REGIONS
+        known = second.lower() in _PLAIN_AFTER or second in current().regions
         if second and first != "Central" and (known or re.match(MONTH_NAME, second)):
             continue
         return match.group()
+    first_words = {name.split()[0].lower() for name in current().regions}
     for match in (*_IN_A_PLACE.finditer(question), *_OFFICE.finditer(question)):
         word = match[1].lower()
         if word in _NOT_A_PLACE or word in _PLAIN_AFTER or mentions(word):
             continue
-        if word.removesuffix("ern").capitalize() in REGIONS or is_a_slip(word):
+        if word.removesuffix("ern") in first_words or is_a_slip(word):
             continue
         return match[1]
     return None

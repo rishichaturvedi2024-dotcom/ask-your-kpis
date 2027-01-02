@@ -12,7 +12,8 @@ from sqlglot import exp
 from sqlglot.errors import SqlglotError
 from sqlglot.tokens import TokenType
 
-from backend.contracts import MEASURES, REGIONS, Kind, Unit
+from backend.contracts import MEASURES, Kind, Unit
+from backend.datasets import current
 from backend.errors import Rejected, UnsafeSql
 from backend.metric import Metric, check_label, read_metric
 
@@ -161,7 +162,7 @@ def check_shape(
 
 
 def _check_region(tree: exp.Select, region: str | None) -> None:
-    known = {name.lower() for name in REGIONS}
+    known = {name.lower() for name in current().regions}
     literals = [
         node for node in tree.find_all(exp.Literal) if node.is_string and node.this.lower() in known
     ]
@@ -230,7 +231,7 @@ def _check(tree: exp.Select) -> None:
             raise UnsafeSql(f"unknown table alias {column.table}")
         if type(column.this) is exp.Star:
             continue
-        if column.name.lower() not in COLUMNS | aliases:
+        if column.name.lower() not in {"month", "region", *current().columns} | aliases:
             raise UnsafeSql(f"unknown column {column.name}")
 
 

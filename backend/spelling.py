@@ -5,8 +5,10 @@ Without this, "orders in ugust" would quietly become a question about the latest
 
 import re
 import string
+from functools import cache
 
 from backend.contracts import REGIONS
+from backend.datasets import current
 
 _MONTHS = (
     "january february march april june july august september october november december".split()
@@ -92,7 +94,7 @@ for _word in (*_MONTHS, *_TIME, *_MEASURES):
         if _word in _MONTHS and _MEANT.get(_slip) in _MONTHS:
             _UNCLEAR.add(_slip)
         _MEANT.setdefault(_slip, _word)
-_REGION_MEANT = {
+_COMPASS_MEANT = {
     slip: name
     for name in REGIONS
     for slip in _slips(name.lower()) - _KNOWN - _REAL - {"ast", "est"}
@@ -103,12 +105,24 @@ _REGION_MEANT = {
 }
 
 
+@cache
+def _slips_of(regions: tuple[str, ...]) -> dict[str, str]:
+    """A slip and the region it means. North and its like stay known, to say there is no such."""
+    own = {slip: name for name in regions if len(name) > 2 for slip in _slips(name.lower())}
+    return _COMPASS_MEANT | {slip: name for slip, name in own.items() if slip != name.lower()}
+
+
+def _region_meant() -> dict[str, str]:
+    regions = current().regions
+    return _COMPASS_MEANT if regions == REGIONS else _slips_of(regions)
+
+
 def respelled(question: str) -> str:
     """The question with a single slip put right in the words that decide what it asks."""
 
     def right(match: re.Match[str]) -> str:
         word = match.group().lower()
-        meant = None if word in _REGION_MEANT else _MEANT.get(word)
+        meant = None if word in _region_meant() else _MEANT.get(word)
         return meant.capitalize() if meant in _MONTHS else meant or match.group()
 
     return _WORD.sub(right, question)
@@ -126,7 +140,7 @@ def mistyped(words: str) -> frozenset[str]:
 
 def is_a_slip(word: str) -> bool:
     """Whether the word is a mistyped month, region or measure."""
-    return any(word in slips for slips in (_MEANT, _REGION_MEANT, _UNCLEAR, _SHORT_SLIPS))
+    return any(word in slips for slips in (_MEANT, _region_meant(), _UNCLEAR, _SHORT_SLIPS))
 
 
 def unclear_month(question: str) -> str | None:
@@ -142,8 +156,9 @@ def unclear_month(question: str) -> str | None:
 
 def misspelled_region(question: str) -> tuple[str, str] | None:
     """The word as typed and the region it is closest to."""
+    meant = _region_meant()
     for word in _WORD.findall(question):
-        if word.lower() in _REGION_MEANT:
-            return word, _REGION_MEANT[word.lower()]
+        if word.lower() in meant:
+            return word, meant[word.lower()]
     match = _IN_THE.search(question)
     return (match[1], "West" if match[1].lower() == "wet" else "East") if match else None

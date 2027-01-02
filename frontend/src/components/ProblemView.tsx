@@ -30,7 +30,7 @@ interface Props {
 
 export function ProblemView({ problem, failed, onRetry, onEdit, onEarlier }: Props) {
   return (
-    <section className="problem">
+    <section className="problem panel">
       <h2 className="lead" tabIndex={-1} data-focus="">
         {PROBLEM_TITLE[problem.code]}
       </h2>

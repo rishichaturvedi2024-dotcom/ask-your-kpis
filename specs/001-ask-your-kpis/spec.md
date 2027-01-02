@@ -67,8 +67,9 @@ The model proposes one follow-up question, shows its SQL, and waits.
 - **FR-010**: System MUST answer "not covered" when the table cannot answer.
 - **FR-011**: System MUST give separate messages for model down, rate limited, not configured and database down, and keep the question.
 - **FR-012**: System MUST cap tokens per call and questions per session, and log token counts per call.
-- **FR-013**: System MUST say that a model wrote the query and the hypothesis, and that the data is synthetic.
+- **FR-013**: System MUST say that a model wrote the query and the hypothesis, and whether the data is synthetic or real.
 - **FR-014**: System MUST give the model code-calculated changes in the other metrics, so a hypothesis has evidence to point to.
+- **FR-015**: System MUST let the user switch between the made-up data (default) and the real shop's monthly totals, MUST credit the real source, and MUST refuse what the chosen data set does not hold.
 
 ### Key Entities
 - **Monthly KPI row**: one month and one region, with seven measures.
@@ -88,4 +89,4 @@ The model proposes one follow-up question, shows its SQL, and waits.
 - One user on one machine, with no login.
 - Questions are in English.
 - Questions and answers are not stored. Pending follow-ups are lost on restart.
-- All data is synthetic.
+- The default data is synthetic. The real data set holds monthly totals only.

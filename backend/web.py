@@ -13,7 +13,7 @@ from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from backend.contracts import Answer, AskRequest, Health, RunRequest
+from backend.contracts import Answer, AskRequest, DataName, Health, RunRequest
 from backend.errors import AppError
 from backend.service import Service
 
@@ -128,7 +128,18 @@ def _unexpected(error: Exception, question: str | None) -> AppError:
     )
 
 
-def create_app(service: Service, dist: Path = DIST, *, local_only: bool = True) -> FastAPI:
+def create_app(
+    service: Service, dist: Path = DIST, *, local_only: bool = True, shop: Service | None = None
+) -> FastAPI:
+    """`service` answers from the made-up data, and `shop` from the real shop's."""
+
+    def answering(data: DataName) -> Service:
+        if data == "sample":
+            return service
+        if shop is None:  # never answer from the other data instead
+            raise AppError("invalid_question", status=404, message="This data is not loaded here.")
+        return shop
+
     app = FastAPI(title="Ask Your KPIs", docs_url=None, redoc_url=None, openapi_url=None)
     if local_only:
         app.add_middleware(LocalHostOnly)
@@ -168,7 +179,7 @@ def create_app(service: Service, dist: Path = DIST, *, local_only: bool = True) 
     @app.post("/api/ask")
     def ask(body: AskRequest) -> Answer:
         try:
-            return service.ask(body.question, body.session_id)
+            return answering(body.data).ask(body.question, body.session_id)
         except AppError as error:
             error.question = body.question
             raise
@@ -179,8 +190,8 @@ def create_app(service: Service, dist: Path = DIST, *, local_only: bool = True) 
     def run_followup(followup_id: str, body: RunRequest) -> Answer:
         question = None
         try:
-            question = service.followup_question(followup_id)
-            return service.run_followup(followup_id, body.session_id)
+            question = answering(body.data).followup_question(followup_id)
+            return answering(body.data).run_followup(followup_id, body.session_id)
         except AppError as error:
             error.question = question
             raise
@@ -188,9 +199,11 @@ def create_app(service: Service, dist: Path = DIST, *, local_only: bool = True) 
             raise _unexpected(error, question) from None
 
     @app.get("/api/health")
-    def health() -> Health:
+    def health(data: DataName = "sample") -> Health:
         try:
-            return service.health()
+            return answering(data).health()
+        except AppError:
+            raise
         except Exception as error:
             raise _unexpected(error, None) from None
 

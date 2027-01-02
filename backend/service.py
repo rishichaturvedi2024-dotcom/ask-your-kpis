@@ -20,6 +20,7 @@ from backend.contracts import (
     Usage,
     Writer,
 )
+from backend.datasets import SAMPLE, Dataset, current, using
 from backend.display import describe
 from backend.errors import AppError, Rejected
 from backend.facts import build_facts, months_returned
@@ -45,10 +46,7 @@ Rows = list[dict[str, Any]]
 PROMPTS = Path(__file__).parent / "prompts"
 ATTEMPTS = 2  # the first try and the single retry
 
-HOLDS = (
-    "The table holds monthly revenue, orders, new, active and churned customers, marketing "
-    "spend and refunds, by region"
-)
+HOLDS = SAMPLE.holds
 
 
 def load_prompt(name: str) -> str:
@@ -77,20 +75,35 @@ class Service:
         model_name: str = "",
         writer: Writer = "model",
         followups: Followups | None = None,
+        dataset: Dataset = SAMPLE,
+        sessions: SessionCounter | None = None,
     ) -> None:
+        self._dataset = dataset
         self._llm = llm
         self._db = database
         self._max_tokens = max_tokens
         self._model_name = model_name
         self._writer = writer
-        self._sessions = SessionCounter(session_limit)
+        self._sessions = sessions or SessionCounter(session_limit)
         self._followups = followups or PendingFollowups()
-        self._planner = load_prompt("planner.md")
-        self._explainer = load_prompt("hypothesis.md")
+        self._planner = load_prompt(dataset.planner)
+        self._explainer = load_prompt(dataset.explainer)
 
     # Routes
 
     def ask(self, question: str, session_id: str) -> Answer:
+        with using(self._dataset):
+            return self._ask(question, session_id)
+
+    def run_followup(self, followup_id: str, session_id: str) -> Answer:
+        with using(self._dataset):
+            return self._run_followup(followup_id, session_id)
+
+    def followup_question(self, followup_id: str) -> str | None:
+        with using(self._dataset):
+            return self._followups.question(followup_id)
+
+    def _ask(self, question: str, session_id: str) -> Answer:
         self._sessions.count(session_id)
         started = time.monotonic()
         months = self._db.months_covered()
@@ -137,7 +150,7 @@ class Service:
         log.info("answered ms=%d", (time.monotonic() - started) * 1000)
         return answer
 
-    def run_followup(self, followup_id: str, session_id: str) -> Answer:
+    def _run_followup(self, followup_id: str, session_id: str) -> Answer:
         self._sessions.count(session_id)
         pending = self._followups.take(followup_id)
         spent = _Spent()
@@ -161,9 +174,6 @@ class Service:
                 raise AppError("bad_model_output") from error
             raise
         return self._explain(answer, months, spent)
-
-    def followup_question(self, followup_id: str) -> str | None:
-        return self._followups.question(followup_id)
 
     def health(self) -> Health:
         months = None
@@ -203,7 +213,7 @@ class Service:
         user = f"{_as_data(asked.question)}\n\n{asked.hint()}"
         if reason:
             user += f"\n\nYour last plan was refused: {reason}. Return a corrected plan."
-        return self._call(planner_prompt(self._planner, months), user, SqlPlan, spent)
+        return self._call(planner_prompt(self._planner, months), user, self._dataset.plan, spent)
 
     def _answer(
         self, question: str, plan: SqlPlan, sql: str, metric: Metric, rows: Rows, spent: _Spent
@@ -290,6 +300,8 @@ def _checked(asked: Asked, plan: SqlPlan) -> tuple[str, Metric]:
     asked.check_scope(plan)
     metric = _shape(plan, sql)
     asked.check_measure(metric)
+    if metric.per == "active_customers" and not current().counts_every_customer:
+        raise Rejected("this table cannot give an average per customer; set status to not_covered")
     return sql, metric
 
 
@@ -298,7 +310,7 @@ def _shape(plan: SqlPlan, sql: str) -> Metric:
 
 
 def _holds(months: tuple[str, str]) -> str:
-    return f"{HOLDS}, from {month_name(months[0])} to {month_name(months[1])}."
+    return f"{current().holds}, from {month_name(months[0])} to {month_name(months[1])}."
 
 
 def _refuses_what_it_holds(plan: SqlPlan) -> bool:

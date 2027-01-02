@@ -18,9 +18,9 @@ Every task adds or updates a test. The model is mocked in tests, which run offli
 All model calls go through `LLMClient`, which has one implementation. Each call has a token cap, validated output, one retry, and then a clear failure.
 
 ### VI. The PRD is the scope
-Nothing is built that `prd.md` does not ask for. Data is synthetic. Question text and personal data are never logged.
+Nothing is built that `prd.md` does not ask for. Data is synthetic, with one exception named in `prd.md`: the monthly totals of a public data set, kept apart from the made-up data and credited on screen. No row about a person, an order or a product enters the project. Question text and personal data are never logged.
 
 ## Governance
 This file outranks other project documents. An amendment needs a commit that says what changed and why, and a version bump. Reviews check changes against all six principles.
 
-**Version**: 1.0.0 | **Ratified**: 2027-01-01 | **Last Amended**: 2027-01-01
+**Version**: 1.1.0 | **Ratified**: 2027-01-01 | **Last Amended**: 2027-01-02

@@ -9,7 +9,8 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
 
-from backend.contracts import ALL, REGIONS, Facts, Movement, PeriodValue, Unit
+from backend.contracts import ALL, Facts, Movement, PeriodValue, Unit
+from backend.datasets import DATASETS, current, written
 from backend.metric import named_measures
 
 Item = Movement | Facts
@@ -81,7 +82,8 @@ _FLAT_WORD = r"stable|steady|flat|unchanged|constant"
 MOVE = r"fall|drop|decline|decrease|reduction|loss|rise|increase|growth|gain|jump|move|change"
 
 NAMED = r"Mq[a-z]"
-REGION = rf"(?:{'|'.join(REGIONS)})"
+# The regions of every data set, so a name from the other one is seen and refused.
+REGION = rf"(?:{'|'.join(name for one in DATASETS.values() for name in one.regions)})"
 _ANY = r"(?:every region|each region|all (?:of the )?(?:four )?regions|all four)"
 _IN = rf"(?: there| (?:in|for|across|from|within|at) (?:the )?(?:{REGION}(?: region)?|{_ANY}))"
 _FILL = (
@@ -145,7 +147,7 @@ _PLACED = re.compile(
     r"|had|lost|gained|added|spent|won|made|reached|got|needed)\b",
 )
 _LISTED = re.compile(rf"\b{REGION}(?: region)?(?:,|,? (?:and|or|&)) (?:the )?{REGION}\b")
-_TWO_FIGURES = re.compile(r"\d%? and (?:by )?\$?\d")  # "fell by 42.9% and 55.3%"
+_TWO_FIGURES = re.compile(r"\d%? and (?:by )?[$£]?\d")  # "fell by 42.9% and 55.3%"
 _SAYS = re.compile(rf"\d|\b(?:{_UP_VERB}|{_DOWN_VERB}|{_FLAT_VERB.format(n='')})\b", re.I)
 # What follows is a premise or a denial, not a claim of the guess itself.
 _PREMISE = re.compile(
@@ -257,7 +259,7 @@ class Reader:
 def tokens(text: str, facts: Facts) -> tuple[str, dict[str, frozenset[str]]]:
     """The text with each measure swapped for a token, and what the tokens stand for."""
     labels: dict[str, frozenset[str]] = {}
-    text = re.sub(rf"\b{REGION}\b", lambda match: match.group().capitalize(), text, flags=re.I)
+    text = re.sub(rf"\b{REGION}\b", lambda match: written(match.group()), text, flags=re.I)
 
     def swap(names: frozenset[str]) -> str:
         token = f"Mq{chr(ord('a') + len(labels) % 26)}"
@@ -318,7 +320,7 @@ def check_wording(text: str, facts: Facts) -> str | None:
 
 _NAME_PAIR = re.compile(
     rf"\b(?P<one>{NAMED}|{REGION}) and (?P<two>{NAMED}|{REGION})\b[^.;]*?"
-    r"(?P<first>\d[\d,]*(?:\.\d+)?)%? and (?:by )?\$?(?P<second>\d[\d,]*(?:\.\d+)?)"
+    r"(?P<first>\d[\d,]*(?:\.\d+)?)%? and (?:by )?[$£]?(?P<second>\d[\d,]*(?:\.\d+)?)"
 )
 
 
@@ -510,11 +512,11 @@ def _group(
     who = (match["who"] or match["who2"]).lower()
     up = bool(match["up"] or match["up2"])
     only = match["only"] or match["only2"] or match["only3"]
-    named = {name for name in REGIONS if name.lower() in who}
+    named = {name for name in current().regions if name.lower() in who}
     if named and len(named) < 2 and not only:
         return None
     if "all regions" in who and re.search(
-        r"\bby (?:\w+ )?[$\d]", match.group() + sentence[match.end() :][:12], re.I
+        r"\bby (?:\w+ )?[$£\d]", match.group() + sentence[match.end() :][:12], re.I
     ):
         return None  # "fell by 14.2% across all regions" is the total, and its figure is checked
     clause = _CUT.split(sentence[: match.start()])[-1] + match.group()
@@ -533,9 +535,9 @@ def _group(
     elif who.split()[0] in _COUNT and who != "all four":
         return None if len(moving) == _COUNT[who.split()[0]] else f"{wrong}: count the regions"
     elif "other" in who or "remaining" in who or "rest" in who:
-        asked = set(REGIONS) - set(re.findall(rf"\b{REGION}\b", sentence))
+        asked = set(current().regions) - set(re.findall(rf"\b{REGION}\b", sentence))
     else:
-        asked = set(REGIONS)
+        asked = set(current().regions)
     against = asked - moving
     return f"{wrong}: see {facts.metric} in {_list(against)}" if against else None
 

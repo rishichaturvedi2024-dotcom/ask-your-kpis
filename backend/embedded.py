@@ -1,16 +1,18 @@
-"""The same synthetic rows inside the app itself, for the online demo, which has no MySQL.
+"""Rows inside the app itself: the made-up ones for the online demo, and the real shop's.
 
 The guarded SQL still runs, on a read-only SQLite table in memory.
 """
 
 import sqlite3
 import threading
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 from backend.contracts import MEASURES
+from backend.datasets import SHOP, ShopRow, shop_rows
 from backend.errors import Rejected
 from backend.sql_guard import COLUMNS, MAX_ROWS, TABLE
-from db.generate import generate_rows
+from db.generate import KpiRow, generate_rows
 
 _FUNCTIONS = frozenset({"date_format", "sum", "nullif", "coalesce", "round"})
 
@@ -32,18 +34,21 @@ def _may(action: int, first: str | None, second: str | None, *_: object) -> int:
 
 
 class EmbeddedDatabase:
-    def __init__(self) -> None:
-        self._rows = generate_rows()
+    def __init__(
+        self, rows: Sequence[KpiRow | ShopRow] | None = None, columns: Iterable[str] = MEASURES
+    ) -> None:
+        columns = tuple(columns)
+        self._rows = generate_rows() if rows is None else rows
         self._lock = threading.Lock()
         self._db = sqlite3.connect(":memory:", check_same_thread=False)
         # REAL, also for counts: SQLite would cut off the decimals when it divides whole numbers.
-        measures = ", ".join(f"{name} REAL NOT NULL" for name in MEASURES)
+        measures = ", ".join(f"{name} REAL NOT NULL" for name in columns)
         self._db.execute(f"CREATE TABLE {TABLE} (month TEXT, region TEXT, {measures})")
-        names = ("month", "region", *MEASURES)
+        names = ("month", "region", *columns)
         self._db.executemany(
             f"INSERT INTO {TABLE} ({', '.join(names)}) VALUES ({', '.join('?' * len(names))})",  # noqa: S608 - constants
             [
-                (row.month.isoformat(), row.region, *(float(getattr(row, m)) for m in MEASURES))
+                (row.month.isoformat(), row.region, *(float(getattr(row, m)) for m in columns))
                 for row in self._rows
             ],
         )
@@ -79,3 +84,7 @@ class EmbeddedDatabase:
     def months_covered(self) -> tuple[str, str]:
         months = [f"{row.month:%Y-%m}" for row in self._rows]
         return min(months), max(months)
+
+
+def shop_database() -> EmbeddedDatabase:
+    return EmbeddedDatabase(shop_rows(), SHOP.columns)

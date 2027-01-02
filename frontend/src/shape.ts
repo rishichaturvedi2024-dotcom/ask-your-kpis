@@ -39,6 +39,7 @@ const move = {
 const facts = shape({
   metric: text,
   unit,
+  currency: oneOf("$", "£"),
   kind: oneOf("sum", "ratio"),
   region: orNull(text),
   focus: point,

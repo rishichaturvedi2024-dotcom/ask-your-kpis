@@ -12,7 +12,8 @@ from typing import TypeVar
 
 from pydantic import BaseModel
 
-from backend.contracts import MEASURES, PERIOD, REGIONS, HypothesisDraft, SqlPlan, Usage
+from backend.contracts import MEASURES, PERIOD, HypothesisDraft, SqlPlan, Usage
+from backend.datasets import current, region_pattern, spoken
 from backend.errors import AppError
 from backend.hypothesis import check_plain
 from backend.intent import (
@@ -58,9 +59,10 @@ _CAUSES: dict[str, dict[str, int]] = {
     "Revenue": {"Orders": 1, "New customers": 1, "Marketing spend": 1},
     "Orders": {"New customers": 1, "Active customers": 1, "Marketing spend": 1},
     "New customers": {"Marketing spend": 1},
-    "Active customers": {"New customers": 1, "Churned customers": -1},
+    "Active customers": {"New customers": 1, "Churned customers": -1, "Orders": 0},
     "Churned customers": {"Active customers": 1},
-    "Marketing spend": {"New customers": 0},  # moves because of it, so never its cause
+    # 0: moves because of it, so it is only worth asking about next.
+    "Marketing spend": {"New customers": 0},
     "Refunds": {"Orders": 1, "Revenue": 1},
     "Average order value": {"Revenue": 1, "Orders": -1},
     "Churn rate": {"Churned customers": 1, "Active customers": -1},
@@ -79,15 +81,14 @@ _MISTYPED = mistyped(
 # Read only in "which region changed the most". "The best month" is another question.
 _MOST = frozenset("most least biggest largest smallest highest lowest fewest greatest".split())
 _QUESTION = re.compile(r"<question>(.*?)</question>", re.DOTALL)
-_HINTED_REGION = re.compile(rf"region is ({'|'.join(REGIONS)})\b")
 _WORD = re.compile(r"[^\W\d_]+")
-_REGION = re.compile(rf"\b(?:{'|'.join(REGIONS)})(?:ern)?\b", re.IGNORECASE)
 
 GUIDE = "Ask for one measure, in one region or all of them, in one month"
 NO_MEASURE = (
     "This online demo runs on fixed rules, and they found no single measure to look up. Name one, "
     "such as revenue, orders or churn rate"
 )
+NO_MEASURE_SHOP = NO_MEASURE.replace("churn rate", "refund rate")
 TWO_WAYS = (
     "The months in this question can be read in more than one way. Name both months to compare, "
     "each with its year"
@@ -105,12 +106,16 @@ def strange_word(question: str) -> str | None:
         return letter.group()
     text = with_plain_months(respelled(without_asides(SET_PHRASE.sub(" ", question))))
     text = YEAR.sub(" ", without_months(text))
-    text = _REGION.sub(" ", without_measure_names(text))
+    text = region_pattern().sub(" ", without_measure_names(text))
     known = _KNOWN | _MOST if asks_which_region(question) else _KNOWN
     for word in _WORD.findall(text):
         if word.lower() not in known and word.lower() not in _MISTYPED:
             return word.lower() if check_plain(word) else ""
     return "" if re.search(r"\d", text) else None
+
+
+def _held(metric: Metric) -> bool:
+    return {metric.column, metric.per or metric.column} <= set(current().columns)
 
 
 def write_sql(metric: Metric, region: str | None, focus: str, baseline: str) -> str:
@@ -131,7 +136,7 @@ def write_sql(metric: Metric, region: str | None, focus: str, baseline: str) -> 
 
 
 def write_plan(metric: Metric, region: str | None, focus: str, baseline: str) -> SqlPlan:
-    return SqlPlan(
+    return current().plan(
         status="answer",
         reason=None,
         metric=metric.label,
@@ -145,7 +150,7 @@ def write_plan(metric: Metric, region: str | None, focus: str, baseline: str) ->
 
 
 def _refuse(reason: str) -> SqlPlan:
-    return SqlPlan(
+    return current().plan(
         status="not_covered", reason=reason, metric="", kind="sum", unit="count", region=None,
         focus_period="", baseline_period="", sql="",
     )  # fmt: skip
@@ -162,9 +167,10 @@ class RulesModel:
     ) -> tuple[T, Usage]:
         found = _QUESTION.search(user)
         question = json.loads(found[1])
-        if schema is SqlPlan:
+        if issubclass(schema, SqlPlan):
             # The service read the region from every sentence, and passes on the one that asks.
-            region = _HINTED_REGION.search(user, found.end())
+            hint = re.compile(rf"region is ({'|'.join(current().regions)})\b")
+            region = hint.search(user, found.end())
             return self._plan(question, region and region[1]), Usage()
         return _explain(question, user.partition("\nFACTS\n")[2], self._months), Usage()
 
@@ -189,7 +195,7 @@ class RulesModel:
         metric = asked_metric(question) or asked_in_other_words(question)
         asked = read_question(question, self._months)
         if metric is None or not asked.pairs:
-            return _refuse(NO_MEASURE)
+            return _refuse(NO_MEASURE if _held(METRICS["Churn rate"]) else NO_MEASURE_SHOP)
         if len({frozenset(pair) for pair in asked.pairs}) > 1:
             return _refuse(TWO_WAYS)
         focus, baseline = max(asked.pairs)
@@ -212,19 +218,19 @@ def _explain(question: str, facts: str, months: Months) -> HypothesisDraft:
     metric, place, top, moves = _read_facts(facts)
     label = metric["name"]
     largest = top or metric  # the region that moved most, or the whole scope
-    there = "across all regions" if place == "all regions" else f"in {place}"
+    there = "across all regions" if place == "all regions" else f"in {spoken(place)}"
 
     text = ""
     if top and top["way"]:
         size = f" by {top['pct']}" if top["pct"] else ""
         most = f"{place} accounts for most of the move." in facts
         lead = "Most of the change may come from" if most else "The largest move was in"
-        text = f"{lead} {place}, where {label.lower()} {top['way']}{size}. "
+        text = f"{lead} {spoken(place)}, where {label.lower()} {top['way']}{size}. "
     reason, cause = _reason(label, largest, moves, there)
 
     region = None if place == "all regions" else place
     focus, baseline = _months_of(question, months)
-    ask = cause["name"] if cause else next(iter(_CAUSES[label]))
+    ask = cause["name"] if cause else next(name for name in _CAUSES[label] if _held(METRICS[name]))
     return HypothesisDraft(
         text=text + reason,
         confidence="medium" if cause else "low",
@@ -315,7 +321,8 @@ class CarriedFollowups:
 
     def add(self, question: str, plan: SqlPlan, sql: str) -> str:
         label = plan.metric.lower().replace(" ", "-")
-        return ".".join((label, plan.region or "all", plan.focus_period, plan.baseline_period))
+        region = (plan.region or "all").replace(" ", "-")
+        return ".".join((label, region, plan.focus_period, plan.baseline_period))
 
     def put_back(self, followup_id: str, item: Pending) -> None:
         """Nothing to do: taking a follow-up does not use it up."""
@@ -339,7 +346,10 @@ class CarriedFollowups:
         label, region, focus, baseline = parts
         first, last = self._months
         held = all(PERIOD.fullmatch(one) and first <= one <= last for one in (focus, baseline))
-        if label not in self._labels or region not in ("all", *REGIONS):
+        region = region.replace("-", " ")
+        if label not in self._labels or region not in ("all", *current().regions):
+            return None
+        if not _held(METRICS[self._labels[label]]):
             return None
         if not held or baseline >= focus:
             return None

@@ -7,9 +7,7 @@ from typing import Any
 
 from backend.contracts import (
     ALL,
-    MEASURES,
     PERIOD,
-    REGIONS,
     Driver,
     Facts,
     Movement,
@@ -17,9 +15,11 @@ from backend.contracts import (
     Row,
     SqlPlan,
 )
+from backend.datasets import current
 from backend.errors import Rejected
 from backend.metric import Metric
 
+_COUNT = {3: "three", 4: "four"}
 COLUMNS = {"period", "segment", "value"}
 Table = dict[str, dict[str, Decimal]]  # period -> segment -> value
 
@@ -42,7 +42,7 @@ def build_facts(
     totals = {period: _expected(metric, measures, period, ALL) for period in periods}
     # A total is always split, also when the query returned only the sum of all regions.
     split = metric.kind == "sum" and plan.region is None
-    segments = REGIONS if split else tuple(table[plan.focus_period])
+    segments = current().regions if split else tuple(table[plan.focus_period])
     focus, baseline = (
         {name: _expected(metric, measures, period, name) for name in segments}
         for period in (plan.focus_period, plan.baseline_period)
@@ -59,6 +59,7 @@ def build_facts(
     facts = Facts(
         metric=metric.label,
         unit=metric.unit,
+        currency=current().currency,
         kind=metric.kind,
         region=plan.region,
         focus=PeriodValue(period=plan.focus_period, value=total["focus"]),
@@ -98,7 +99,7 @@ def _read_rows(plan: SqlPlan, raw: Sequence[dict[str, Any]]) -> Table:
         period, segment, value = row["period"], row["segment"], row["value"]
         if not isinstance(period, str) or not PERIOD.fullmatch(period):
             raise Rejected("period must look like YYYY-MM; use DATE_FORMAT(month, '%Y-%m')")
-        if segment not in (*REGIONS, ALL):
+        if segment not in (*current().regions, ALL):
             raise Rejected("segment must be a region name or 'All'")
         if segment in table.setdefault(period, {}):
             raise Rejected("more than one row for the same period and segment; fix GROUP BY")
@@ -116,8 +117,8 @@ def _read_rows(plan: SqlPlan, raw: Sequence[dict[str, Any]]) -> Table:
         raise Rejected("a ratio must use segment 'All', because ratios cannot be added up")
     if plan.region and not segments <= {plan.region, ALL}:
         raise Rejected(f"region is {plan.region}, so only its rows may be returned")
-    if plan.region is None and segments not in ({ALL}, set(REGIONS)):
-        raise Rejected("return all four regions, or set region")
+    if plan.region is None and segments not in ({ALL}, set(current().regions)):
+        raise Rejected(f"return all {_COUNT[len(current().regions)]} regions, or set region")
     return table
 
 
@@ -145,7 +146,7 @@ def _verify(
     plan: SqlPlan, metric: Metric, table: Table, measures: Sequence[dict[str, Any]]
 ) -> None:
     """Every value of every month must match our own query for the same columns."""
-    regions = {plan.region} if plan.region else set(REGIONS)
+    regions = {plan.region} if plan.region else set(current().regions)
     periods = table.keys() | {row["period"] for row in measures}
     for period in _every_month(min(periods), max(periods)):
         held = [row["region"] for row in measures if row["period"] == period]
@@ -169,7 +170,7 @@ def _expected(
     metric: Metric, measures: Sequence[dict[str, Any]], period: str, segment: str
 ) -> Decimal | None:
     return metric.expected(
-        {column: _total(measures, period, segment, column) for column in MEASURES}
+        {column: _total(measures, period, segment, column) for column in current().measures}
     )
 
 
@@ -200,7 +201,7 @@ def _drivers(
         )
         for segment in (ALL, top_region)
         if segment is not None
-        for column, (label, unit) in MEASURES.items()
+        for column, (label, unit) in current().measures.items()
         # A total does not explain itself. Both parts of a ratio do explain the ratio.
         if metric.per or column != metric.column
     ]

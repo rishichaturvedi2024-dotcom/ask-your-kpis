@@ -33,7 +33,7 @@ export function Loading({
 
   return (
     <div className="grid">
-      <section className="main-col">
+      <section className="main-col panel">
         <h2 className="lead" tabIndex={-1} data-focus="">
           Working on your question
         </h2>

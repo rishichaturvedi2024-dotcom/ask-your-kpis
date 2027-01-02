@@ -148,11 +148,7 @@ export function useAsk(client: Client) {
   const cancel = useCallback(() => {
     latest.current += 1;
     controller.current?.abort();
-    setShown((now) =>
-      now.kind === "answer"
-        ? { ...now, nameQuestion: true }
-        : now,
-    );
+    setShown((now) => (now.kind === "answer" ? { ...now, nameQuestion: true } : now));
     setPending(null);
   }, []);
 

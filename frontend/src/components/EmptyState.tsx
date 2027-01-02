@@ -1,17 +1,17 @@
-import type { Health } from "../types";
+import { DATA } from "../data";
+import type { DataName, Health } from "../types";
 import { Arrow } from "./icons";
 import { Key } from "./Key";
 
-export const EXAMPLES = [
-  "Why did revenue drop in March?",
-  "Did the churn rate go up in March 2026?",
-  "How did new customers in West change in April 2026?",
-];
+interface ExamplesProps {
+  data: DataName;
+  onPick: (question: string) => void;
+}
 
-export function Examples({ onPick }: { onPick: (question: string) => void }) {
+export function Examples({ data, onPick }: ExamplesProps) {
   return (
     <ul className="examples">
-      {EXAMPLES.map((example) => (
+      {DATA[data].examples.map((example) => (
         <li key={example}>
           <button type="button" onClick={() => onPick(example)}>
             <span>{example}</span>
@@ -23,37 +23,39 @@ export function Examples({ onPick }: { onPick: (question: string) => void }) {
   );
 }
 
-interface Props {
+interface Props extends ExamplesProps {
   health: Health | "failed" | null;
-  onPick: (question: string) => void;
 }
 
-export function EmptyState({ health, onPick }: Props) {
+export function EmptyState({ data, health, onPick }: Props) {
+  const { demo, holds, limits, source } = DATA[data];
   const notice = noticeFor(health);
   return (
     <div className="grid">
-      <section className="main-col">
+      <section className="main-col panel">
         <h2 className="lead" tabIndex={-1} data-focus="">
           Start with one of these, or type your own
         </h2>
         {notice && <p className="notice">{notice}</p>}
         {health && health !== "failed" && health.writer === "rules" && (
           <p className="prose">
-            This is the online demo. The company and its numbers are made up. Fixed rules write the
-            query here, where the full app uses an AI model, so plain questions work best. The app
-            does not store your questions.
+            This is the online demo. {demo} Fixed rules write the query here, where the full app uses
+            an AI model, so plain questions work best. The app does not store your questions.
           </p>
         )}
-        <Examples onPick={onPick} />
+        <Examples data={data} onPick={onPick} />
       </section>
       <div className="side-col">
         <Key writer={health && health !== "failed" ? health.writer : undefined} />
-        <section>
+        <section className="panel holds">
           <h2>What the table holds</h2>
-          <p>
-            Revenue, orders, marketing spend, refunds, and new, active and churned customers. One
-            figure a month for North, South, East and West.
-          </p>
+          <p>{holds}</p>
+          {limits && <p className="small">{limits}</p>}
+          {source && (
+            <p className="small">
+              {source.credit} <a href={source.href}>{source.name}</a>.
+            </p>
+          )}
         </section>
       </div>
     </div>

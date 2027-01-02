@@ -19,6 +19,8 @@ export const monthShort = (period: string): string => monthName(period).slice(0,
 const fixed = (size: number, digits: number, least = digits): string =>
   size.toLocaleString("en-US", { minimumFractionDigits: least, maximumFractionDigits: digits });
 
+const SIGN: Record<Unit, string> = { currency: "$", pounds: "£", count: "", percent: "" };
+
 /** One decimal for a rate, or two when one would not add up: 3.0% from 3.0%, down 0.1. */
 export function rateDigits({ focus, baseline }: { focus: number; baseline: number }): number {
   const shown = (size: number) => Number(fixed(Math.abs(size), 1).replace(/\D/g, "")); // in tenths
@@ -41,7 +43,7 @@ export function formatValue(value: number, unit: Unit, digits = 1): string {
   if (unit === "percent") return `${sign}${fixed(size, digits)}%`;
   const most = places(size, unit);
   const text = fixed(size, most, Math.min(most, 2));
-  return unit === "currency" ? `${sign}$${text}` : `${sign}${text}`;
+  return `${sign}${SIGN[unit]}${text}`;
 }
 
 /** The size of a change, without its direction. A percent metric moves in points. */
@@ -64,10 +66,56 @@ export function direction(delta: number, unit: Unit, digits = 1): Direction {
   return delta < 0 ? "down" : "up";
 }
 
+export interface Step {
+  from: string;
+  to: string;
+  way: Direction;
+  /** Short enough for the strip under the chart: percent, or points for a rate. */
+  label: string;
+  /** 0 is flat, 3 is a change of 5% or more. */
+  steepness: 0 | 1 | 2 | 3;
+  /** The size of the change for the table. Null when the earlier month is zero. */
+  size: string | null;
+}
+
+/** The change between each two neighbouring months. A missing month leaves a gap, not a guess. */
+export function steps(facts: Facts): Step[] {
+  const { trend, unit, focus, baseline } = facts;
+  const digits = factDigits(facts);
+  return trend.slice(1).flatMap((point, i) => {
+    const before = trend[i]!;
+    if (monthIndex(point.period) - monthIndex(before.period) !== 1) return [];
+    const compared = point.period === focus.period && before.period === baseline.period;
+    const delta = compared ? facts.delta : point.value - before.value;
+    const share = before.value === 0 ? null : (delta / Math.abs(before.value)) * 100;
+    // The compared step says exactly what the headline says.
+    const pct = compared && unit !== "percent" ? facts.delta_pct : share;
+    const shown = unit === "percent" ? delta : pct;
+    const text = shown === null ? "" : fixed(Math.abs(shown), unit === "percent" ? digits : 1);
+    const moved = /[1-9]/.test(text);
+    const sign = !moved ? "" : delta < 0 ? "\u2212" : "+";
+    const steep = Math.abs(share ?? 0);
+    return [
+      {
+        from: before.period,
+        to: point.period,
+        way: direction(delta, unit, digits),
+        label: text && `${sign}${text}${unit === "percent" ? "" : "%"}`,
+        steepness: !moved ? 0 : steep < 1 ? 1 : steep < 5 ? 2 : 3,
+        size: unit === "percent" ? formatChange(delta, unit, digits) : formatPct(pct, unit),
+      },
+    ];
+  });
+}
+
 export const WORD: Record<Direction, string> = { down: "Down", up: "Up", flat: "No change" };
 
+/** The region as it stands in a sentence: "in West", "in the UK". Same as in datasets.py. */
+export const spoken = (region: string): string =>
+  region === "UK" || region === "Rest of World" ? `the ${region}` : region;
+
 export const scopeTitle = (facts: Facts): string =>
-  `${facts.metric}${facts.region ? ` in ${facts.region}` : ""}, ${monthName(facts.focus.period)}`;
+  `${facts.metric}${facts.region ? ` in ${spoken(facts.region)}` : ""}, ${monthName(facts.focus.period)}`;
 
 export const factDigits = ({ focus, baseline }: Facts): number =>
   rateDigits({ focus: focus.value, baseline: baseline.value });
@@ -119,7 +167,7 @@ const trim = (n: number): string => String(Number(n.toFixed(4)));
 export function tickDigits(ticks: number[], unit: Unit): number {
   if (ticks.some((tick) => Math.abs(tick) >= 1000)) return 0;
   const most = Math.max(...ticks.map((tick) => trim(tick).split(".")[1]?.length ?? 0));
-  return unit === "currency" && most === 1 ? 2 : most;
+  return SIGN[unit] && most === 1 ? 2 : most;
 }
 
 /** Short axis label. Ticks are round numbers, so four decimals never hide a digit. */
@@ -128,5 +176,5 @@ export function formatTick(value: number, unit: Unit, digits = 0): string {
   const sign = value < 0 ? "-" : "";
   if (unit === "percent") return `${sign}${digits ? size.toFixed(digits) : trim(size)}%`;
   const [scale, suffix] = size >= 1e9 ? [1e9, "B"] : size >= 1e6 ? [1e6, "M"] : size >= 1e3 ? [1e3, "K"] : [1, ""];
-  return `${sign}${unit === "currency" ? "$" : ""}${digits ? size.toFixed(digits) : trim(size / scale)}${suffix}`;
+  return `${sign}${SIGN[unit]}${digits ? size.toFixed(digits) : trim(size / scale)}${suffix}`;
 }

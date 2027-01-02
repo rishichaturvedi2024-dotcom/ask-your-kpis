@@ -30,6 +30,7 @@ from backend.claims import (
     tokens,
 )
 from backend.contracts import Facts, Movement, PeriodValue, Unit
+from backend.datasets import current
 
 MONTHS = (
     "January", "February", "March", "April", "May", "June",
@@ -48,7 +49,7 @@ class Figure:
 
 MONTH_NAME = r"(?:" + "|".join(f"{name}|{name[:3]}" for name in MONTHS) + "|Sept)"
 _NAMED = re.compile(rf"\b({MONTH_NAME}\b\.?)(?:\s+of|,)?\s+(\d{{4}})(?![\d,.]*\d)", re.IGNORECASE)
-_ISO = re.compile(r"(?<![\w$.,-])(\d{4}-\d{2})(?:-01)?(?![\w-])")
+_ISO = re.compile(r"(?<![\w$£.,-])(\d{4}-\d{2})(?:-01)?(?![\w-])")
 _YEAR = re.compile(
     r"\b(?:in|during|since|until|early|late|mid|year)[\s-]+(\d{4})(?:'s)?"
     r"(?![\w%-]|[.,]\d|\s*(?:orders|customers|dollars|units|percent|thousand|million)\b)",
@@ -56,7 +57,7 @@ _YEAR = re.compile(
 )
 
 _NUMBER = re.compile(
-    r"(?P<sign>(?<![\w)%.])[-+])?(?P<money>US\$|\$)?(?P<inner>-)?"
+    r"(?P<sign>(?<![\w)%.])[-+])?(?P<money>US\$|\$|£)?(?P<inner>-)?"
     r"(?P<digits>\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d+)?|\d+(?:\.\d+)?)"
     r"(?:\s?(?P<scale>k|thousand|mn|mm|m|million|bn|b|billion)\b)?"
     r"(?:(?:\s|-)?(?P<points>percentage[ -]points?\b|points?\b|pp\b)"
@@ -520,7 +521,7 @@ def _check_figure(match: re.Match[str], text: str, figures: list[Figure]) -> str
         return refused  # part of something else: Q1, 1/3, 1.2.3
     if before and unicodedata.category(before[-1]) == "Sc":
         return refused  # another currency
-    if re.match(r"\w|%|[.,:/^]\d|\s?[€£¥₹]", after):
+    if re.match(r"\w|%|[.,:/^]\d|\s?[€£¥₹$]", after):
         return refused  # 3x, 5th, 1.007.064
 
     digits = match["digits"].replace(",", "")
@@ -539,7 +540,7 @@ def _check_figure(match: re.Match[str], text: str, figures: list[Figure]) -> str
         allowed = {"count"}
     else:
         allowed = {"currency", "count"}
-    if match["money"] and "currency" not in allowed:
+    if match["money"] and ("currency" not in allowed or match["money"][-1] != current().currency):
         return refused
 
     half_unit = 0.5 * 10**-decimals * scale

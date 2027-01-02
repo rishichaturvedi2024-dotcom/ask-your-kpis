@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type Ref } from "react";
 import { monthName } from "../format";
-import type { Health } from "../types";
+import { DATA, DATA_NAMES } from "../data";
+import type { DataName, Health } from "../types";
+import { Examples } from "./EmptyState";
 
 export const LIMIT = 500;
 const SHOW_COUNT_FROM = 400;
@@ -12,12 +14,17 @@ interface Props {
   ref: Ref<HTMLTextAreaElement>;
   question: string;
   blocked: boolean;
+  data: DataName;
   health: Health | "failed" | null;
   onChange: (text: string) => void;
   onSubmit: () => void;
+  onSwitch: (data: DataName) => void;
+  /** Left out while the page itself is offering the examples. */
+  onPick: ((question: string) => void) | undefined;
 }
 
-export function AskBand({ ref, question, blocked, health, onChange, onSubmit }: Props) {
+export function AskBand(props: Props) {
+  const { ref, question, blocked, data, health, onChange, onSubmit, onSwitch, onPick } = props;
   const form = useRef<HTMLFormElement>(null);
   const length = lengthOf(question.trim());
   const over = length > LIMIT;
@@ -47,11 +54,24 @@ export function AskBand({ ref, question, blocked, health, onChange, onSubmit }: 
   }
 
   return (
-    <header className="band">
-      <div className="band-inner">
-        <div className="band-top">
+    <header className="rail">
+      <div className="rail-inner">
+        <div className="rail-top">
           <h1 className="name">Ask Your KPIs</h1>
-          <p>{coverage(health)}</p>
+          <fieldset className="switch">
+            <legend className="sr-only">Whose numbers to ask about</legend>
+            {DATA_NAMES.map((name) => (
+              <label key={name}>
+                <input
+                  type="radio"
+                  name="data"
+                  checked={name === data}
+                  onChange={() => onSwitch(name)}
+                />
+                <span>{DATA[name].label}</span>
+              </label>
+            ))}
+          </fieldset>
         </div>
         <form
           ref={form}
@@ -61,7 +81,7 @@ export function AskBand({ ref, question, blocked, health, onChange, onSubmit }: 
             onSubmit();
           }}
         >
-          <label htmlFor="question" className="sr-only">
+          <label htmlFor="question">
             Your question about a monthly KPI
           </label>
           <textarea
@@ -88,14 +108,22 @@ export function AskBand({ ref, question, blocked, health, onChange, onSubmit }: 
             {length >= SHOW_COUNT_FROM && `${length} of ${LIMIT} characters`}
           </p>
         </div>
+        {onPick && (
+          <section className="rail-examples">
+            <h2>Or try one of these</h2>
+            <Examples data={data} onPick={onPick} />
+          </section>
+        )}
+        <p className="coverage">{coverage(data, health)}</p>
       </div>
     </header>
   );
 }
 
-function coverage(health: Props["health"]): string {
-  if (health === null) return "Synthetic data";
-  if (health === "failed" || !health.months_covered) return "Synthetic data, months not available";
+function coverage(data: DataName, health: Props["health"]): string {
+  const { kind } = DATA[data];
+  if (health === null) return kind;
+  if (health === "failed" || !health.months_covered) return `${kind}, months not available`;
   const { from, to } = health.months_covered;
-  return `Synthetic data, ${monthName(from)} to ${monthName(to)}`;
+  return `${kind}, ${monthName(from)} to ${monthName(to)}`;
 }

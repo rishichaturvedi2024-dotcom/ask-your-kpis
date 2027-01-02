@@ -1,5 +1,9 @@
 // Mirrors specs/001-ask-your-kpis/contracts/api.md. Change that file first.
-export type Unit = "currency" | "count" | "percent";
+/** pounds: the server says "currency" and "£". The page turns the two into one unit. */
+export type Unit = "currency" | "pounds" | "count" | "percent";
+
+/** sample: the made-up company. shop: the real shop. */
+export type DataName = "sample" | "shop";
 
 export interface PeriodValue {
   period: string;
@@ -22,6 +26,7 @@ export interface Driver extends Movement {
 export interface Facts {
   metric: string;
   unit: Unit;
+  currency: "$" | "£";
   kind: "sum" | "ratio";
   region: string | null;
   focus: PeriodValue;

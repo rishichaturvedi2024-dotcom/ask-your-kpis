@@ -7,12 +7,21 @@ month is about the latest one.
 
 import re
 from dataclasses import dataclass
+from functools import cache
 from itertools import product
 
-from backend.contracts import REGIONS, SqlPlan
+from backend.contracts import SqlPlan
+from backend.datasets import SAMPLE, current, region_pattern, spoken, written
 from backend.errors import Rejected
 from backend.hypothesis import MONTH_NAME, MONTHS
-from backend.metric import MEASURE_WORD, Metric, asked_metric, fits_question
+from backend.metric import (
+    MEASURE_WORD,
+    Metric,
+    asked_in_other_words,
+    asked_metric,
+    fits_question,
+    mentions,
+)
 from backend.neighbours import narrowing_word
 from backend.periods import asks_for_a_longer_period, with_plain_months, without_asides
 from backend.spelling import misspelled_region, respelled, unclear_month
@@ -253,14 +262,19 @@ COMPASS = re.compile(
     r"|(?<=\bin )[nsew]\b(?!['\u2019])|(?<=\bthe )[nsew]\b(?!['\u2019])"
 )
 YEAR = re.compile(r"(?<![\d$.,])(?:20\d\d|'\d\d)(?![\d,]|\.\d)")
-_REGION = re.compile(rf"\b({'|'.join(REGIONS)})(?:ern)?\b", re.IGNORECASE)
-_NOT_REGION = re.compile(
-    rf"\b(?:except|excluding|excl\.?|ex|outside|without|besides|apart from|aside from|other than"
-    rf"|but not|not in|not|not including|ignoring|leaving out|omitting|minus|less(?! in)|bar|non"
-    rf"|(?:regions?|all|everywhere|everything|country|company) but)"
-    rf"[ -](?:for |in |of )?(?:the )?(?:{'|'.join(REGIONS)})(?:ern)?\b",
-    re.IGNORECASE,
+_LEAVES_OUT = (
+    r"\b(?:except|excluding|excl\.?|ex|outside|without|besides|apart from|aside from|other than"
+    r"|but not|not in|not|not including|ignoring|leaving out|omitting|minus|less(?! in)|bar|non"
+    r"|(?:regions?|all|everywhere|everything|country|company) but)"
+    r"[ -](?:for |in |of )?(?:the )?"
 )
+
+
+@cache
+def _not_region(regions: tuple[str, ...]) -> re.Pattern[str]:
+    return re.compile(rf"{_LEAVES_OUT}(?:{'|'.join(regions)})(?:ern)?\b", re.IGNORECASE)
+
+
 _RANKS = re.compile(
     r"\brank\w*\b.*\bregions?\b|\b(?:which|what) regions?\b|\b(?:best|worst|top|bottom|strongest"
     r"|weakest|biggest|smallest)[ -](?:\w+ )?regions?\b|\bregions? (?:with|had|has|have) the\b"
@@ -286,7 +300,7 @@ def month_name(period: str) -> str:
 def write_question(label: str, region: str | None, focus: str, baseline: str) -> str:
     """One question that reads back as exactly this measure, region and months."""
     what = f"How did {label[0].lower()}{label[1:]} change"
-    where = f" in {region}" if region else ""
+    where = f" in {spoken(region)}" if region else ""
     if baseline == previous(focus):
         return f"{what}{where} in {month_name(focus)}?"
     return f"{what}{where} from {month_name(baseline)} to {month_name(focus)}?"
@@ -354,7 +368,7 @@ class Asked:
 def with_signs(question: str) -> str:
     """The question with a sign for each month and region, as narrowing_word reads it."""
     text = with_plain_months(respelled(without_asides(SET_PHRASE.sub(" ", question))))
-    return _REGION.sub(" \u0003 ", YEAR.sub(" \u0002 ", without_months(text, " \u0002 ")))
+    return region_pattern().sub(" \u0003 ", YEAR.sub(" \u0002 ", without_months(text, " \u0002 ")))
 
 
 # What the table cannot answer, and why. The first match is the one that is told.
@@ -385,7 +399,7 @@ _NOT_HELD = (
 def read_question(question: str, months: Pair) -> Asked:
     """`months` are the first and last month the table holds."""
     _, last = months
-    question = tidy(question, last)
+    question = current().with_its_names(tidy(question, last))
     refusal = _not_held(question) or _unclear(question)
     if refusal:
         return Asked(question, refusal=refusal)
@@ -422,23 +436,52 @@ def read_question(question: str, months: Pair) -> Asked:
 
 
 def _not_held(question: str) -> str | None:
-    place = other_place(question)
+    place = other_place(question) or _part_of_a_region(question)
     if place:
+        return f"The table has no figures for {place} alone. Its regions are {current().listed()}."
+    why = _measure_not_held(question) or next(
+        (why for pattern, why in _NOT_HELD if pattern.search(question)), None
+    )
+    return why and why.replace("dollars", current().money)
+
+
+def _part_of_a_region(question: str) -> str | None:
+    parts = current().parts
+    found = parts and parts.search(without_idioms(question))
+    return found.group().strip() if found else None
+
+
+def _measure_not_held(question: str) -> str | None:
+    """A measure only the other data set holds, or an average this one cannot give."""
+    held = current()
+    if held is SAMPLE:
+        return None
+    metric = asked_metric(question) or asked_in_other_words(question)
+    asked = {metric.column, metric.per or metric.column} if metric else set()
+    named = mentions(question)
+    if not asked <= set(held.columns) or any(not one & set(held.columns) for one in named):
         return (
-            f"The table has no figures for {place} alone. Its regions are North, South, East and "
-            f"West."
+            "This data has no marketing spend, no new or lost customers, and no averages per "
+            "customer."
         )
-    return next((why for pattern, why in _NOT_HELD if pattern.search(question)), None)
+    if metric and metric.per == "active_customers" and not held.counts_every_customer:
+        return (
+            "Some orders in this data carry no customer number, so an average per customer would "
+            "be wrong."
+        )
+    return None
 
 
 def _unclear(question: str) -> str | None:
-    if _SOME_REGION.search(question) and not _REGION.search(question):
-        return "Name the region you mean: North, South, East or West."
+    if _SOME_REGION.search(question) and not region_pattern().search(question):
+        return f"Name the region you mean: {current().listed('or')}."
     if corrects_itself(question):
         return "This question corrects itself. Ask again with only what you mean."
     region = misspelled_region(question)
     if region:
         word, name = region
+        if name not in current().regions:
+            return f"There is no region {word}. The regions are {current().listed()}."
         return f"There is no region {word}. If you mean {name}, ask again with {name}."
     word = unclear_month(question)
     return f"There is no month {word}. Name the month you mean." if word else None
@@ -472,9 +515,9 @@ _EVERYWHERE = re.compile(r"\b(?:overall|in total|everywhere|all regions)\b", re.
 
 def _read_regions(question: str, whole: str, told: str) -> tuple[list[str], str | None]:
     """The regions the question is about, and why it is refused."""
-    found = _REGION.findall(question)
+    found = region_pattern().findall(question)
     if not found and not _EVERYWHERE.search(question):
-        found = _REGION.findall(whole)
+        found = region_pattern().findall(whole)
         passing = None if found else region_in_passing(told)
         if passing and not passing[1]:
             return [], (
@@ -482,8 +525,10 @@ def _read_regions(question: str, whole: str, told: str) -> tuple[list[str], str 
                 f"{passing[0]} or all regions."
             )
         found = [passing[0]] if passing else found
-    regions = sorted({name.capitalize() for name in found})
-    if _NOT_REGION.search(question) or 1 < len(regions) < len(REGIONS):
+    regions = sorted({written(name) for name in found})
+    if _not_region(current().regions).search(question) or (
+        1 < len(regions) < len(current().regions)
+    ):
         return regions, (
             "This app answers for one region or for all regions together. Ask about one region "
             "at a time."

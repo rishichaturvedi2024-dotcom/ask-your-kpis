@@ -1,12 +1,13 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { ProblemError, type Client } from "./api";
-import { EXAMPLES } from "./components/EmptyState";
+import { DATA } from "./data";
 import * as fixtures from "./dev/fixtures";
 import type { Answer } from "./types";
 
+const EXAMPLES = DATA.sample.examples;
 const QUESTION = "Why did revenue drop in March?";
 
 function setup(overrides: Partial<Client> = {}) {
@@ -16,8 +17,13 @@ function setup(overrides: Partial<Client> = {}) {
     health: vi.fn<Client["health"]>().mockResolvedValue(fixtures.health),
     ...overrides,
   };
-  render(<App client={client} />);
-  return { client, user: userEvent.setup() };
+  const shop = {
+    ask: vi.fn<Client["ask"]>().mockResolvedValue(fixtures.shopAnswer),
+    runFollowup: vi.fn<Client["runFollowup"]>(),
+    health: vi.fn<Client["health"]>().mockResolvedValue(fixtures.shopHealth),
+  };
+  render(<App clients={{ sample: client, shop }} />);
+  return { client, shop, user: userEvent.setup() };
 }
 
 const box = () => screen.getByRole("textbox", { name: /your question/i });
@@ -33,6 +39,8 @@ async function show(answer: Answer) {
   await waitFor(() => expect(screen.queryByText(/so far/)).not.toBeInTheDocument());
   return result;
 }
+
+beforeEach(() => sessionStorage.clear());
 
 describe("empty", () => {
   it("shows the covered months and examples that fill the box and ask", async () => {
@@ -128,10 +136,10 @@ describe("loading", () => {
 });
 
 describe("answer", () => {
-  it("reads number, change, where, guess, and announces the result", async () => {
+  it("gives the answer first, then the graph, and announces the result", async () => {
     await show(fixtures.answer);
     const text = document.querySelector("main")!.textContent!;
-    const order = ["$863,884", "Down $143,180 (14.2%)", "Where it moved", "against its own February 2026 figure", "Hypothesis, not a measurement", "Suggested follow-up", "Show the SQL behind this answer", "What else moved"];
+    const order = ["$863,884", "Down $143,180 (14.2%)", "Hypothesis, not a measurement", "Revenue by month", "Where it moved", "against its own February 2026 figure", "Suggested follow-up", "Show the SQL behind this answer", "What else moved"];
     const places = order.map((part) => text.indexOf(part));
     expect(places).not.toContain(-1);
     expect(places).toEqual([...places].sort((a, b) => a - b));
@@ -152,7 +160,7 @@ describe("answer", () => {
 
   it("shows the split and the other measures with words for direction", async () => {
     await show(fixtures.answer);
-    const west = screen.getAllByRole("listitem")[0]!;
+    const west = within(screen.getByRole("main")).getAllByRole("listitem")[0]!;
     expect(west).toHaveTextContent("WestDown $142,31042.9%");
     const spend = screen.getByRole("row", { name: /Marketing spend/ });
     expect(spend).toHaveTextContent("Down 64.4%");
@@ -422,5 +430,60 @@ describe("the online demo, where fixed rules write", () => {
     await user.type(box(), `${QUESTION}{Enter}`);
     expect(await screen.findByText(/Written by fixed rules from the figures/)).toBeVisible();
     expect(screen.queryByText(/Written by a model/)).not.toBeInTheDocument();
+  });
+});
+
+describe("the switch", () => {
+  const pick = (name: string) => screen.getByRole("radio", { name });
+
+  it("starts with the made-up data and asks the real shop once it is picked", async () => {
+    const { client, shop, user } = setup();
+    expect(pick("Made-up company")).toBeChecked();
+    expect(shop.health).not.toHaveBeenCalled();
+    await user.click(pick("Real shop"));
+    expect(pick("Real shop")).toBeChecked();
+    expect(await screen.findByText("Real sales data, January 2010 to November 2011")).toBeVisible();
+    expect(screen.queryByText(/synthetic/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Online Retail II/ })).toHaveAttribute(
+      "href",
+      "https://archive.ics.uci.edu/dataset/502/online+retail+ii",
+    );
+    await user.click(screen.getByRole("button", { name: DATA.shop.examples[0] }));
+    expect(await screen.findByText("£775,572", { selector: ".number *" })).toBeVisible();
+    expect(document.querySelector("main")).not.toHaveTextContent("$");
+    expect(client.ask).not.toHaveBeenCalled();
+  });
+
+  it("keeps the last answer of each data set, and never shows one under the other", async () => {
+    const { client, user } = setup();
+    await user.type(box(), `${QUESTION}{Enter}`);
+    expect(await heading("Revenue, March 2026")).toBeVisible();
+    await user.click(pick("Real shop"));
+    expect(bigNumber()).not.toBeInTheDocument();
+    expect(box()).toHaveValue(QUESTION);
+    expect(pick("Real shop")).toHaveFocus();
+    await user.click(pick("Made-up company"));
+    expect(bigNumber()).toBeVisible();
+    expect(client.ask).toHaveBeenCalledOnce();
+  });
+
+  it("drops a question that is still running", async () => {
+    let finish!: (answer: Answer) => void;
+    const ask = vi.fn<Client["ask"]>(() => new Promise((resolve) => (finish = resolve)));
+    const { user } = setup({ ask });
+    await user.type(box(), `${QUESTION}{Enter}`);
+    await user.click(pick("Real shop"));
+    expect(ask.mock.calls[0]![1].aborted).toBe(true);
+    await act(async () => finish(fixtures.answer));
+    expect(bigNumber()).not.toBeInTheDocument();
+    expect(await heading(/Start with one of these/)).toBeVisible();
+  });
+
+  it("remembers the choice when the page is reloaded", async () => {
+    sessionStorage.setItem("data", "shop");
+    const { client } = setup();
+    expect(pick("Real shop")).toBeChecked();
+    expect(await screen.findByText(/^Real sales data, January 2010/)).toBeVisible();
+    expect(client.health).not.toHaveBeenCalled();
   });
 });

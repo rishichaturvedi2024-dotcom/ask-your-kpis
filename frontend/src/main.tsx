@@ -1,11 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { client } from "./api";
+import { clients } from "./api";
 import "./styles";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App client={client} />
+    <App clients={clients} />
   </StrictMode>,
 );

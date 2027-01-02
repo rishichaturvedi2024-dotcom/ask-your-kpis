@@ -1,6 +1,7 @@
 import { isAnswer, isHealth } from "./shape";
-import { SERVER_CODES, type Answer, type Health, type Problem, type ProblemCode } from "./types";
+import { SERVER_CODES, type Answer, type DataName, type Facts, type Health, type Problem, type ProblemCode } from "./types";
 
+/** Asks one of the two data sets. */
 export interface Client {
   ask(question: string, signal: AbortSignal): Promise<Answer>;
   runFollowup(id: string, signal: AbortSignal): Promise<Answer>;
@@ -70,14 +71,27 @@ const post = (body: object, signal: AbortSignal): RequestInit => ({
   signal,
 });
 
-export const client: Client = {
+/** Every figure on the page carries its unit, so the pound sign travels with it. */
+function withPounds(answer: Answer): Answer {
+  const { facts } = answer;
+  if (facts?.currency !== "£") return answer;
+  const named = <T extends Pick<Facts, "unit">>(each: T): T =>
+    each.unit === "currency" ? { ...each, unit: "pounds" } : each;
+  return { ...answer, facts: { ...named(facts), drivers: facts.drivers.map(named) } };
+}
+
+const clientFor = (data: DataName): Client => ({
   ask: (question, signal) =>
-    request("/api/ask", post({ question, session_id: sessionId() }, signal), isAnswer),
+    request("/api/ask", post({ question, session_id: sessionId(), data }, signal), isAnswer).then(
+      withPounds,
+    ),
   runFollowup: (id, signal) =>
     request(
       `/api/followups/${encodeURIComponent(id)}/run`,
-      post({ session_id: sessionId() }, signal),
+      post({ session_id: sessionId(), data }, signal),
       isAnswer,
-    ),
-  health: (signal) => request("/api/health", { signal }, isHealth),
-};
+    ).then(withPounds),
+  health: (signal) => request(`/api/health?data=${data}`, { signal }, isHealth),
+});
+
+export const clients = { sample: clientFor("sample"), shop: clientFor("shop") };

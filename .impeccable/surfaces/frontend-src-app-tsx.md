@@ -12,20 +12,20 @@ related_targets: []
 - **Audience:** a manager with minutes before a meeting, often on a shared screen in a lit room
 - **Job:** repeat the number with confidence and know which part is a guess
 - **Proof:** the SQL behind every answer, one step away
-- **Constraints:** WCAG 2.1 AA; a rise or fall never by colour alone; synthetic data said on screen
+- **Constraints:** WCAG 2.1 AA; a rise or fall never by colour alone; synthetic or real data said on screen
 
 ## Direction contract
 
-- **THESIS:** A weather bulletin separates what was measured from what is forecast. So does this screen. It refuses the white dashboard with a chat bubble.
-- **OWN-WORLD:** Deep bulletin blue for the ask band, pale sky for the ground, flat map colour, Overpass at strong weights. Yellow belongs only to the forecast and to what can be pressed. Red belongs only to a fall. Solid means measured; striped means hypothesis.
-- **STORY:** The manager sees the number, sees when it broke and where, then reads a guess they cannot mistake for a fact. They run the follow-up or ask again.
-- **FIRST VIEWPORT:** Full-width blue band holding the name, data coverage and a large question box with a yellow Ask button. Below on the left, the number at about 104px, its change, and the 13-month line with a front line marking the change. On the right, regions ranked by size of move, then the striped hypothesis, the follow-up and the SQL.
-- **FORM:** Weather bulletin, position 3 of 7 grounded directions. seed:4771532a104e2325
+- **THESIS:** A race road-book draws the day as a climb and a drop, with the slope printed under every stretch. So does this screen: the graph leads, and the months carry their own change. It refuses the white dashboard of equal cards.
+- **OWN-WORLD:** Pine green rail for asking, pale moss ground, white panels, Overpass (drawn from highway signs, already in the project). Lime belongs only to the Ask button. Red belongs only to a fall, leaf green to a rise. Measured is solid on white; the hypothesis alone sits on a tinted, dashed leaf.
+- **STORY:** The manager asks in the rail, sees where the line breaks and by how much, then where it moved, then a guess they cannot mistake for a fact. They run the follow-up or ask again.
+- **FIRST VIEWPORT:** A 330px pine rail with the name, the data switch, a large question box and a full-width lime Ask button. To its right the answer: the number with its change, and the hypothesis beside it. Then the graph across the full width with the slope strip under the months. Below it, where it moved, the other measures and the follow-up.
+- **FORM:** Race stage map, position 4 of 7 grounded directions. seed:64bc5f4fa3bbe911
 - **FINISH:** "unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance"
 
-**Signature:** the front line, drawn between the baseline month and the focus month. Triangles point down for a fall and up for a rise. It appears only when a real change is being reported.
-**Kept from other directions:** importance carried by size on one scale; yellow only where you can act or where it is forecast; one strict column grid.
-**Reference sketch:** .impeccable/mocks/decision/assigned.html
+**Signature:** the slope strip. Under the graph, each step between two months shows its change in percent, tinted by how steep it was. It joins the area under the line and the front line, which stays as it was.
+**Kept from the owner:** the graphs and every function. The owner disliked the blue and yellow, the layout and the plainness, and wants the graph noticed first. They said "build everything" after this look was recommended. After using it they asked for the answer first, then the graph.
+**Reference sketch:** .impeccable/mocks/decision/stage-profile.html, on the owner's computer only.
 
 ## Open decisions
 None.

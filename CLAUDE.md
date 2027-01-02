@@ -26,6 +26,11 @@ and all of it counts here too. `.specify/memory/constitution.md` outranks both f
 - The page and `backend/display.py` must round in the same way.
 - Changing a guide or a test count: update `docs/guide/guide.html` and rebuild the PDF.
 
+## Two data sets
+- `backend/datasets.py` holds what differs between the made-up company and the real shop. Read the
+  data set in use with `current()`. Never write a region, a measure or "$" into other code.
+- The made-up data is the default. Only monthly totals of the real shop may enter the project.
+
 ## Online copy
 - `backend/online.py` runs without an AI model, MySQL or a password, and must stay free.
 - Steps to put it online are in `deploy/vercel/README.md`. A finished deployment is public at once.
