@@ -6,10 +6,14 @@ from typing import Annotated, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 Region = Literal["North", "South", "East", "West"]
+ShopRegion = Literal["UK", "Europe", "Rest of World"]
+DataName = Literal["sample", "shop"]  # made-up rows, or the totals of a real shop
+Currency = Literal["$", "£"]
 Unit = Literal["currency", "count", "percent"]
 Kind = Literal["sum", "ratio"]
 Writer = Literal["model", "rules"]  # who writes the plan and the hypothesis
 
+# The made-up data. backend/datasets.py holds the regions of the real shop.
 REGIONS: tuple[str, ...] = ("North", "South", "East", "West")
 ALL = "All"
 # column: (label, unit). The order is the order drivers are listed in.
@@ -73,6 +77,12 @@ class SqlPlan(_Model):
         return self
 
 
+class ShopPlan(SqlPlan):
+    """A plan for the real shop's data."""
+
+    region: ShopRegion | None
+
+
 class HypothesisDraft(_Model):
     text: str
     confidence: Literal["low", "medium"]
@@ -93,10 +103,12 @@ SessionId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1
 class AskRequest(_Model):
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     session_id: SessionId
+    data: DataName = "sample"
 
 
 class RunRequest(_Model):
     session_id: SessionId
+    data: DataName = "sample"
 
 
 class Row(_Model):
@@ -126,8 +138,9 @@ class Driver(Movement):
 class Facts(_Model):
     metric: str
     unit: Unit
+    currency: Currency = "$"
     kind: Kind
-    region: Region | None
+    region: Region | ShopRegion | None
     focus: PeriodValue
     baseline: PeriodValue
     delta: float

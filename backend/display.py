@@ -7,6 +7,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from math import floor, log10
 
 from backend.contracts import Facts, Movement, Unit
+from backend.datasets import current
 from backend.hypothesis import has_most
 from backend.intent import month_name
 
@@ -32,7 +33,7 @@ def show(value: float, unit: Unit, digits: int = 1) -> str:
     text = f"{rounded(size, places):,f}"
     while places > 2 and text.endswith("0"):
         text, places = text[:-1], places - 1
-    return f"{sign}${text}" if unit == "currency" else f"{sign}{text}"
+    return f"{sign}{current().currency}{text}" if unit == "currency" else f"{sign}{text}"
 
 
 def _line(
@@ -43,7 +44,7 @@ def _line(
     change = show(abs(delta), unit, digits)
     if delta == 0:
         return f"- {name}: unchanged at {now}"
-    if not change.strip("$%0.,"):
+    if not change.strip("$£%0.,"):
         return f"- {name}: almost unchanged at {now}"
     if unit == "percent":
         change = change.replace("%", " percentage points")

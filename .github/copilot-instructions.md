@@ -12,7 +12,7 @@ Principles: `.specify/memory/constitution.md`, which outranks this file.
 ## Layout
 - `backend/` API, SQL checks, calculations, model access
 - `frontend/` React app
-- `db/` bootstrap and seed scripts (synthetic data, fixed seed)
+- `db/` bootstrap and seed scripts (synthetic data, fixed seed). `db/shop.py` made the real data set, `backend/data/shop_monthly.csv`
 - `tests/` pytest suite
 
 ## Rules
