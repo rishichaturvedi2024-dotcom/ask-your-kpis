@@ -205,69 +205,84 @@ _LINE = re.compile(
 )
 
 
+Moves = list[re.Match[str]]
+
+
 def _explain(question: str, facts: str, months: Months) -> HypothesisDraft:
-    parts: dict[str, list[re.Match[str]]] = {}
+    metric, place, top, moves = _read_facts(facts)
+    label = metric["name"]
+    largest = top or metric  # the region that moved most, or the whole scope
+    there = "across all regions" if place == "all regions" else f"in {place}"
+
+    text = ""
+    if top and top["way"]:
+        size = f" by {top['pct']}" if top["pct"] else ""
+        most = f"{place} accounts for most of the move." in facts
+        lead = "Most of the change may come from" if most else "The largest move was in"
+        text = f"{lead} {place}, where {label.lower()} {top['way']}{size}. "
+    reason, cause = _reason(label, largest, moves, there)
+
+    region = None if place == "all regions" else place
+    focus, baseline = _months_of(question, months)
+    ask = cause["name"] if cause else next(iter(_CAUSES[label]))
+    return HypothesisDraft(
+        text=text + reason,
+        confidence="medium" if cause else "low",
+        followup_question=write_question(ask, region, focus, baseline),
+    )
+
+
+def _read_facts(facts: str) -> tuple[re.Match[str], str, re.Match[str] | None, Moves]:
+    """The metric, the place to explain, the region that moved most and the other measures there."""
+    parts: dict[str, Moves] = {}
     for line in facts.splitlines():
         if line.endswith(":") and not line.startswith("-"):
             parts[line] = lines = []
         elif match := _LINE.fullmatch(line):
             lines.append(match)
-    own, *others = parts.items()
-    (title, (metric,)) = own
-    scope = title.removeprefix("Metric, ").removesuffix(":")
+    (title, (metric,)), *others = parts.items()
     top = next((lines[0] for name, lines in others if name.startswith("Same metric")), None)
-    most = top and f"{top['name']} accounts for most of the move." in facts
-    _, moves = others[-1]  # the region that moved most when there is one, else the whole scope
+    place = top["name"] if top else title.removeprefix("Metric, ").removesuffix(":")
+    return metric, place, top, others[-1][1]
 
-    label, way = metric["name"], metric["way"]
-    place = top["name"] if top else scope
-    here = way if not top else top["way"]
-    there = "across all regions" if place == "all regions" else f"in {place}"
-    causes = _CAUSES[label]
+
+def _reason(
+    label: str, largest: re.Match[str], moves: Moves, there: str
+) -> tuple[str, re.Match[str] | None]:
+    """The sentence about the other measures, and the one to ask about next."""
+    both = largest["way"] and _both_halves(METRICS[label], moves)
+    if both:
+        one, other = both
+        return (
+            f"{one['name']} {there} {one['way']} by {one['pct']}, while {other['name'].lower()} "
+            f"{other['way']} by {other['pct']}. The difference could be part of the reason."
+        ), one
+    cause = _likely_cause(label, largest, moves)
+    if cause and cause["pct"]:
+        return (
+            f"{cause['name']} {there} {cause['way']} by {cause['pct']}, which could be part of "
+            "the reason."
+        ), cause
+    return (
+        "No other measure checked here moved in a way that fits, so this may be a normal "
+        "change or have a cause outside the table."
+    ), cause
+
+
+def _likely_cause(label: str, largest: re.Match[str], moves: Moves) -> re.Match[str] | None:
+    """The measure that moved most in the way that fits, unless its move is far too small."""
+    if not largest["way"]:
+        return None
     fitting = [
         move
         for move in moves
         if move["way"]
-        and (sign := causes.get(move["name"]))
-        and here
-        and (move["way"] == here) == (sign == 1)
+        and (sign := _CAUSES[label].get(move["name"]))
+        and (move["way"] == largest["way"]) == (sign == 1)
     ]
-    own_size = _percent(top or metric)
     cause = max(fitting, key=_percent, default=None)
-    if cause and _percent(cause) * 3 < own_size:
-        cause = None  # a 1% move does not explain a 15% one
-
-    text = ""
-    if top and here:
-        size = f" by {top['pct']}" if top["pct"] else ""
-        lead = "Most of the change may come from" if most else "The largest move was in"
-        text = f"{lead} {place}, where {label.lower()} {here}{size}. "
-    both = _both_halves(METRICS[label], moves)
-    if here and both:
-        one, other = both
-        text += (
-            f"{one['name']} {there} {one['way']} by {one['pct']}, while {other['name'].lower()} "
-            f"{other['way']} by {other['pct']}. The difference could be part of the reason."
-        )
-        cause = one
-    elif cause and cause["pct"]:
-        text += (
-            f"{cause['name']} {there} {cause['way']} by {cause['pct']}, which could be part of "
-            "the reason."
-        )
-    else:
-        text += (
-            "No other measure checked here moved in a way that fits, so this may be a normal "
-            "change or have a cause outside the table."
-        )
-    region = None if place == "all regions" else place
-    focus, baseline = _months_of(question, months)
-    ask = cause["name"] if cause else next(iter(causes))
-    return HypothesisDraft(
-        text=text,
-        confidence="medium" if cause else "low",
-        followup_question=write_question(ask, region, focus, baseline),
-    )
+    # A 1% move does not explain a 15% one.
+    return cause if cause and _percent(cause) * 3 >= _percent(largest) else None
 
 
 def _percent(move: re.Match[str]) -> float:

@@ -357,58 +357,39 @@ def with_signs(question: str) -> str:
     return _REGION.sub(" \u0003 ", YEAR.sub(" \u0002 ", without_months(text, " \u0002 ")))
 
 
+# What the table cannot answer, and why. The first match is the one that is told.
+_NOT_HELD = (
+    (_PART_OF_THE_CUSTOMERS, "The table does not split a measure by kind of customer."),
+    (_STAFF, "The table is about customers. It says nothing about the people who work here."),
+    (_KIND_OF_ORDER, "The table counts all orders together. It does not split them by kind."),
+    (_TARGET, "The table holds no budgets, plans or targets to compare with."),
+    (_OTHER_SPLIT, "The table splits its figures by month and region only."),
+    (
+        _COUNT_OF_REFUNDS,
+        "The table holds the value of refunds in dollars, not how many there were.",
+    ),
+    (
+        _NOT_A_LOOKUP,
+        "This app shows how a measure changed in one month. It does not give advice or "
+        "definitions, and it cannot look up a single order.",
+    ),
+    (_TWO_SIDES, "The table holds what marketing cost, not what it did or brought in."),
+    (_VAGUE_BASELINE, "Name the month to compare with, such as the month before."),
+    (
+        _GROWTH_OF_GROWTH,
+        "The table holds monthly totals and customer churn, not growth or other churn.",
+    ),
+)
+
+
 def read_question(question: str, months: Pair) -> Asked:
     """`months` are the first and last month the table holds."""
-    first, last = months
-
-    def refused(why: str) -> Asked:
-        return Asked(question, refusal=why)
-
+    _, last = months
     question = tidy(question, last)
-    place = other_place(question)
-    if place:
-        return refused(
-            f"The table has no figures for {place} alone. Its regions are North, South, East and "
-            f"West."
-        )
-    if _PART_OF_THE_CUSTOMERS.search(question):
-        return refused("The table does not split a measure by kind of customer.")
-    if _STAFF.search(question):
-        return refused(
-            "The table is about customers. It says nothing about the people who work here."
-        )
-    if _KIND_OF_ORDER.search(question):
-        return refused("The table counts all orders together. It does not split them by kind.")
-    if _TARGET.search(question):
-        return refused("The table holds no budgets, plans or targets to compare with.")
-    if _OTHER_SPLIT.search(question):
-        return refused("The table splits its figures by month and region only.")
-    if _COUNT_OF_REFUNDS.search(question):
-        return refused("The table holds the value of refunds in dollars, not how many there were.")
-    if _NOT_A_LOOKUP.search(question):
-        return refused(
-            "This app shows how a measure changed in one month. It does not give advice or "
-            "definitions, and it cannot look up a single order."
-        )
-    if _TWO_SIDES.search(question):
-        return refused("The table holds what marketing cost, not what it did or brought in.")
-    if _VAGUE_BASELINE.search(question):
-        return refused("Name the month to compare with, such as the month before.")
-    if _GROWTH_OF_GROWTH.search(question):
-        return refused(
-            "The table holds monthly totals and customer churn, not growth or other churn."
-        )
-    if _SOME_REGION.search(question) and not _REGION.search(question):
-        return refused("Name the region you mean: North, South, East or West.")
-    if corrects_itself(question):
-        return refused("This question corrects itself. Ask again with only what you mean.")
-    region = misspelled_region(question)
-    if region:
-        word, name = region
-        return refused(f"There is no region {word}. If you mean {name}, ask again with {name}.")
-    word = unclear_month(question)
-    if word:
-        return refused(f"There is no month {word}. Name the month you mean.")
+    refusal = _not_held(question) or _unclear(question)
+    if refusal:
+        return Asked(question, refusal=refusal)
+
     told = without_idioms(respelled(question))
     whole = without_chatter(told)
     question = asking_part(whole)
@@ -417,88 +398,150 @@ def read_question(question: str, months: Pair) -> Asked:
         text = with_plain_months(whole)
         question = whole if _MENTION.search(text) else question
     mentions = _read_mentions(text, last)
-    if _FORECAST.search(question) or (_NEXT_MONTH.search(question) and not mentions):
-        return refused("This app shows what happened. It does not forecast.")
+    refusal = _another_kind(question, whole, bool(mentions), last)
+    if refusal:
+        return Asked(question, refusal=refusal)
+
+    regions, refusal = _read_regions(question, whole, told)
+    refusal = (
+        refusal
+        or _narrowed(question, whole, bool(regions))
+        or _unplaced_month(text, mentions, last)
+    )
+    if refusal:
+        return Asked(question, refusal=refusal)
+
+    pairs = _pairs(text, mentions, last)
+    refusal = _outside(pairs, months)
+    if refusal:
+        return Asked(question, refusal=refusal)
+    return Asked(question, region=regions[0] if len(regions) == 1 else None, pairs=pairs)
+
+
+# The steps of read_question. Each returns why the question is refused, or None.
+
+
+def _not_held(question: str) -> str | None:
+    place = other_place(question)
+    if place:
+        return (
+            f"The table has no figures for {place} alone. Its regions are North, South, East and "
+            f"West."
+        )
+    return next((why for pattern, why in _NOT_HELD if pattern.search(question)), None)
+
+
+def _unclear(question: str) -> str | None:
+    if _SOME_REGION.search(question) and not _REGION.search(question):
+        return "Name the region you mean: North, South, East or West."
+    if corrects_itself(question):
+        return "This question corrects itself. Ask again with only what you mean."
+    region = misspelled_region(question)
+    if region:
+        word, name = region
+        return f"There is no region {word}. If you mean {name}, ask again with {name}."
+    word = unclear_month(question)
+    return f"There is no month {word}. Name the month you mean." if word else None
+
+
+def _another_kind(question: str, whole: str, names_a_month: bool, last: str) -> str | None:
+    """Forecasts, longer or shorter periods, and rankings."""
+    if _FORECAST.search(question) or (_NEXT_MONTH.search(question) and not names_a_month):
+        return "This app shows what happened. It does not forecast."
     if (
         _PART_OF_A_MONTH.search(question)
-        or asks_for_a_longer_period(question if mentions else whole)
-        or (_SEASON.search(question) and (not mentions or _WITH_A_SEASON.search(question)))
+        or asks_for_a_longer_period(question if names_a_month else whole)
+        or (_SEASON.search(question) and (not names_a_month or _WITH_A_SEASON.search(question)))
     ):
-        return refused(
+        return (
             "This app compares single months, not days, weeks, quarters, whole years or runs of "
             f"months. Ask about one month, such as {month_name(last)}."
         )
     if _RANKS.search(question) and (
         not _CHANGE.search(_UP_WITH.sub(" ", question)) or _COUNTS_CUSTOMERS.search(question)
     ):
-        return refused(
+        return (
             "This app does not rank regions. It shows how much each region changed between two "
             "months. Ask about one region, or how a measure changed in all regions."
         )
+    return None
+
+
+_EVERYWHERE = re.compile(r"\b(?:overall|in total|everywhere|all regions)\b", re.IGNORECASE)
+
+
+def _read_regions(question: str, whole: str, told: str) -> tuple[list[str], str | None]:
+    """The regions the question is about, and why it is refused."""
     found = _REGION.findall(question)
-    if not found and not re.search(
-        r"\b(?:overall|in total|everywhere|all regions)\b", question, re.I
-    ):
+    if not found and not _EVERYWHERE.search(question):
         found = _REGION.findall(whole)
         passing = None if found else region_in_passing(told)
         if passing and not passing[1]:
-            return refused(
+            return [], (
                 f"This question mentions {passing[0]} in passing. Say whether you want "
                 f"{passing[0]} or all regions."
             )
         found = [passing[0]] if passing else found
-    regions = {name.capitalize() for name in found}
+    regions = sorted({name.capitalize() for name in found})
     if _NOT_REGION.search(question) or 1 < len(regions) < len(REGIONS):
-        return refused(
+        return regions, (
             "This app answers for one region or for all regions together. Ask about one region "
             "at a time."
         )
+    return regions, None
 
+
+def _narrowed(question: str, whole: str, names_a_region: bool) -> str | None:
+    """A word beside the measure that asks for a part of it."""
     word = narrowing_word(with_signs(question if asked_metric(question) else whole))
-    if word is None and not regions and COMPASS.search(question):
-        word = COMPASS.search(question).group()
-    if word and _COUNTED.fullmatch(word):
-        return refused("The app cannot use the extra number in the question.")
-    if word:
-        return refused(
-            f'The app cannot tell what "{word[:30]}" adds to the question. Ask for one measure by '
-            "itself."
-        )
+    if word is None and not names_a_region and (compass := COMPASS.search(question)):
+        word = compass.group()
+    if not word:
+        return None
+    if _COUNTED.fullmatch(word):
+        return "The app cannot use the extra number in the question."
+    return (
+        f'The app cannot tell what "{word[:30]}" adds to the question. Ask for one measure by '
+        "itself."
+    )
 
-    if (
-        re.search(r"\blast month but one\b", text, re.IGNORECASE)
-        or not mentions
-        and (
-            _UNCLEAR_MONTH.search(text)
-            or (_MONTHS_BACK.search(text) and not _COMPARES.search(text))
-        )
-    ):
-        return refused(f"Name the month you mean, such as {month_name(previous(last))}.")
-    if (
-        len(mentions) == 1
-        and _UNPLACED.search(text[: mentions[0].start])
-        and not (_NEXT_ONE.search(text[: mentions[0].start]))
-    ):
-        return refused(f"Name the month you mean, such as {month_name(previous(last))}.")
-    if re.search(r"(?<![\d/])(?:0[1-9]|1[0-2])/2[3-9](?![\d/])", text):
-        return refused("Write the month as a word, such as March 2025.")
+
+_MONTH_IN_FIGURES = re.compile(r"(?<![\d/])(?:0[1-9]|1[0-2])/2[3-9](?![\d/])")
+_LAST_BUT_ONE = re.compile(r"\blast month but one\b", re.IGNORECASE)
+
+
+def _unplaced_month(text: str, mentions: list["_Mention"], last: str) -> str | None:
+    """Months that cannot be told for sure, or more than the two that can be compared."""
+    before = text[: mentions[0].start] if len(mentions) == 1 else ""
+    vague = not mentions and (
+        _UNCLEAR_MONTH.search(text) or (_MONTHS_BACK.search(text) and not _COMPARES.search(text))
+    )
+    unplaced = _UNPLACED.search(before) and not _NEXT_ONE.search(before)
+    if _LAST_BUT_ONE.search(text) or vague or (len(mentions) == 1 and unplaced):
+        return f"Name the month you mean, such as {month_name(previous(last))}."
+    if _MONTH_IN_FIGURES.search(text):
+        return "Write the month as a word, such as March 2025."
     if len(mentions) > 2 or _adds_up(text, mentions):
-        return refused(
+        return (
             "This app compares two months. It does not add up several. Ask how a measure changed "
             f"from one month to another, such as {month_name(previous(last))} to "
             f"{month_name(last)}."
         )
-    pairs = _pairs(text, mentions, last)
-    if pairs and not any(first <= focus <= last for focus, _ in pairs):
-        return refused(f"{month_name(max(pairs)[0])} is outside the data.")
-    if pairs and not any(first <= baseline <= last for _, baseline in pairs):
+    return None
+
+
+def _outside(pairs: frozenset[Pair], months: Pair) -> str | None:
+    """Why no reading of the months lies within the data."""
+    first, last = months
+    if not any(first <= focus <= last for focus, _ in pairs):
+        return f"{month_name(max(pairs)[0])} is outside the data." if pairs else None
+    if not any(first <= baseline <= last for _, baseline in pairs):
         focus, baseline = max(pairs)
-        return refused(
+        return (
             f"There is nothing to compare {month_name(focus)} with: {month_name(baseline)} is "
             "outside the data."
         )
-    region = next(iter(regions)) if len(regions) == 1 else None
-    return Asked(question, region=region, pairs=pairs)
+    return None
 
 
 @dataclass(frozen=True)
@@ -624,6 +667,41 @@ def _adds_up(text: str, mentions: list[_Mention]) -> bool:
     return bool(_SPAN.fullmatch(between) or opens) and not _CHANGE.search(text)
 
 
+def _pairs_of_one(
+    text: str, mention: _Mention, last: str, back: int, counted: bool
+) -> frozenset[Pair]:
+    """What one named month is compared with. `counted`: the text says "two months ago"."""
+    if counted and mention.periods == {previous(last, back)}:
+        back = 1  # "in October, two months ago"
+    since = {(last, period) for period in mention.periods if period != last}
+    if since and _SINCE.search(text[: mention.start]):
+        return frozenset(since)  # from that month until now
+    pairs = {(focus, previous(focus, back)) for focus in mention.periods}
+    if back == 12 and re.match(r"\W*(?:of )?last y(?:ea)?r\b", text[mention.end :], re.I):
+        # "March last year" can be the month asked about.
+        pairs |= {(previous(focus, 12), previous(focus, 13)) for focus in mention.periods}
+    opening, ending = text[: mention.start], text[mention.end :]
+    if _NEXT_ONE.search(opening) or _AND_THE_NEXT.match(ending):
+        return frozenset((previous(one, -1), one) for one in mention.periods)
+    if _YEARS_BACK.search(text):
+        return frozenset((one, previous(one, 24)) for one in mention.periods)
+    if since and _NOW.search(text) and _BASELINE_NEXT.search(opening):
+        return frozenset(since)
+    rest = _MENTION.sub(" ", text)
+    other_years = set(_BARE_YEAR.findall(rest))
+    if other_years and _WITH_A_YEAR.search(rest):  # "March compared with 2025"
+        apart = {
+            (focus, f"{year}{focus[4:]}")
+            for focus in mention.periods
+            for year in other_years
+            if year != focus[:4]
+        }
+        pairs = apart or pairs
+    if _BASELINE_NEXT.search(text[: mention.start]):
+        pairs |= {(last, period) for period in mention.periods if period != last}
+    return frozenset(pairs)
+
+
 def _pairs(text: str, mentions: list[_Mention], last: str) -> frozenset[Pair]:
     steps = _MONTHS_BACK.search(text)
     back = 1
@@ -637,36 +715,7 @@ def _pairs(text: str, mentions: list[_Mention], last: str) -> frozenset[Pair]:
         return frozenset({(last, previous(last, back))})
 
     if len(mentions) == 1:
-        mention = mentions[0]
-        if steps and mention.periods == {previous(last, back)}:
-            back = 1  # "in October, two months ago"
-        since = {(last, period) for period in mention.periods if period != last}
-        if since and _SINCE.search(text[: mention.start]):
-            return frozenset(since)  # from that month until now
-        pairs = {(focus, previous(focus, back)) for focus in mention.periods}
-        if back == 12 and re.match(r"\W*(?:of )?last y(?:ea)?r\b", text[mention.end :], re.I):
-            # "March last year" can be the month asked about.
-            pairs |= {(previous(focus, 12), previous(focus, 13)) for focus in mention.periods}
-        opening, ending = text[: mention.start], text[mention.end :]
-        if _NEXT_ONE.search(opening) or _AND_THE_NEXT.match(ending):
-            return frozenset((previous(one, -1), one) for one in mention.periods)
-        if _YEARS_BACK.search(text):
-            return frozenset((one, previous(one, 24)) for one in mention.periods)
-        if since and _NOW.search(text) and _BASELINE_NEXT.search(opening):
-            return frozenset(since)
-        rest = _MENTION.sub(" ", text)
-        other_years = set(_BARE_YEAR.findall(rest))
-        if other_years and _WITH_A_YEAR.search(rest):  # "March compared with 2025"
-            apart = {
-                (focus, f"{year}{focus[4:]}")
-                for focus in mention.periods
-                for year in other_years
-                if year != focus[:4]
-            }
-            pairs = apart or pairs
-        if _BASELINE_NEXT.search(text[: mention.start]):
-            pairs |= {(last, period) for period in mention.periods if period != last}
-        return frozenset(pairs)
+        return _pairs_of_one(text, mentions[0], last, back, bool(steps))
 
     pairs = set()
     for one, other in product(*(mention.periods for mention in mentions)):
