@@ -18,3 +18,6 @@ mysql-data/
 .impeccable/questions/
 .impeccable/config.local.json
 .DS_Store
+
+# The complete learning guide stays on this computer
+docs/COMPLETE_GUIDE.pdf
