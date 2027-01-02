@@ -136,10 +136,10 @@ describe("loading", () => {
 });
 
 describe("answer", () => {
-  it("reads number, change, where, guess, and announces the result", async () => {
+  it("gives the answer first, then the graph, and announces the result", async () => {
     await show(fixtures.answer);
     const text = document.querySelector("main")!.textContent!;
-    const order = ["$863,884", "Down $143,180 (14.2%)", "Where it moved", "against its own February 2026 figure", "Hypothesis, not a measurement", "Suggested follow-up", "Show the SQL behind this answer", "What else moved"];
+    const order = ["$863,884", "Down $143,180 (14.2%)", "Hypothesis, not a measurement", "Revenue by month", "Where it moved", "against its own February 2026 figure", "Suggested follow-up", "Show the SQL behind this answer", "What else moved"];
     const places = order.map((part) => text.indexOf(part));
     expect(places).not.toContain(-1);
     expect(places).toEqual([...places].sort((a, b) => a - b));

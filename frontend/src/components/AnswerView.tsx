@@ -40,13 +40,13 @@ export function AnswerView({ shown, facts, writer, modelName, draft, onRunFollow
   const written = writer ? WRITTEN[writer] : "Checked by code";
   return (
     <div className="answer">
-      <section className="lead-col">
+      <section className="result">
         {(shown.nameQuestion || draft.trim() !== answer.question) && <p className="asked">Answer to: {answer.question}</p>}
         <Headline facts={facts} />
-        <TrendChart facts={facts} />
       </section>
-      <Regions facts={facts} />
       <Guess hypothesis={answer.hypothesis} writer={writer} modelName={modelName} />
+      <TrendChart facts={facts} />
+      <Regions facts={facts} />
       <div className="next">
         {answer.followup && (
           <FollowupOffer

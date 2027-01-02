@@ -1,6 +1,6 @@
 ---
 name: Ask Your KPIs
-description: A race stage map for monthly numbers. The graph leads. Solid is measured, dashed is a guess.
+description: A race stage map for monthly numbers. The answer first, then the graph. Solid is measured, dashed is a guess.
 colors:
   pine: "#12382c"
   pine-deep: "#0b261d"
@@ -122,8 +122,8 @@ components:
 **Creative North Star: "The Stage Profile"**
 
 A bike race prints each day as a climb and a drop, with the slope written under every stretch. This
-app draws a monthly number the same way. The graph is what people notice first. The pine rail on the
-left is for asking, and everything beside it is the answer.
+app draws a monthly number the same way. The answer comes first: the number, with the reason beside
+it. The graph stands right below, at full width. The pine rail on the left is for asking.
 
 The owner asked for new colours, a new layout and more character, and for the graphs to stay.
 
@@ -152,9 +152,10 @@ shrinks to stay on one line. Figures are tabular. Prose stops at 62 characters.
 
 ## Layout
 
-- **Wide (above 1340px):** a 330px rail that stays in place. The graph has the full width. One row
-  below it holds the regions, the hypothesis and the follow-up.
-- **1001 to 1340px:** a 290px rail. The regions and the hypothesis share a row, and the rest follows.
+- **Wide (above 1340px):** a 330px rail that stays in place. The number and the
+  hypothesis share the first row. The graph has the full width below them. Then come the regions and the
+  other measures, with the follow-up beside them.
+- **1001 to 1340px:** a 290px rail. Below the graph, everything takes the full width.
 - **Up to 1000px:** the rail becomes a band on top, without the example questions.
 - **Up to 700px:** one column.
 
@@ -190,7 +191,7 @@ corners, like print. Solid triangles always mean a direction, so a disclosure us
 
 ### Do:
 
-- **Do** keep the graph the largest thing on an answer.
+- **Do** give the answer first, then the graph, and keep the graph the largest thing.
 - **Do** say on the screen whether the data is synthetic or real.
 - **Do** round on the page exactly as `backend/display.py` does.
 - **Do** keep the one motion, the line drawing itself in 700ms, and drop it for reduced motion.

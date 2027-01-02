@@ -442,31 +442,42 @@ div.side-col {
   grid-column: -2;
 }
 
-/* The graph takes the full width. What explains it stands in one row below. */
+/* The answer comes first: the number, with the reason beside it. Then the graph, at full width. */
 .answer {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.1fr) minmax(0, 0.95fr);
-  grid-template-rows: auto auto 1fr;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 18px;
 }
 
-.lead-col {
-  grid-column: 1 / -1;
-  min-width: 0;
+.answer > * {
+  grid-column: span 6;
 }
 
-/* The follow-up and its SQL run past the first row, so the table can sit beside them. */
-.next {
+.result {
+  min-width: 0;
+  align-self: start;
+}
+
+.answer > .chart,
+.answer > .chart-none {
+  grid-column: 1 / -1;
+}
+
+.answer > :is(.where, .drivers) {
+  grid-column: 1 / span 7;
+}
+
+/* The follow-up and its SQL run past the regions, so the table can sit beside them. */
+.answer > .next {
   display: grid;
-  grid-column: 3;
-  grid-row: 2 / span 2;
+  grid-column: 8 / -1;
+  grid-row: 3 / span 2;
   grid-template-columns: minmax(0, 1fr);
   gap: 18px;
   align-content: start;
 }
 
 .drivers {
-  grid-column: 1 / span 2;
   align-self: start;
   container-type: inline-size;
 }
@@ -578,11 +589,6 @@ main > *,
 }
 
 /* Chart: the line stands on its own area, with the change printed under every stretch. */
-
-.chart,
-.chart-none {
-  margin-top: 16px;
-}
 
 .chart {
   padding-bottom: 8px;
@@ -1257,14 +1263,8 @@ pre code {
     letter-spacing: -0.01em;
   }
 
-  /* Two columns hold the regions and the hypothesis. The rest goes under them. */
-  .answer {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: none;
-  }
-
-  .next,
-  .drivers {
+  /* The number and the reason still share a row. The rest goes under the graph. */
+  .answer > :is(.where, .next, .drivers) {
     grid-column: 1 / -1;
     grid-row: auto;
   }
@@ -1366,8 +1366,11 @@ pre code {
   }
 
   .answer {
-    grid-template-columns: minmax(0, 1fr);
     gap: 14px;
+  }
+
+  .answer > * {
+    grid-column: 1 / -1;
   }
 
   .panel,

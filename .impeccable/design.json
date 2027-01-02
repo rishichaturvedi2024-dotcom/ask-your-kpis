@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2027-01-02T06:26:56.000Z",
+  "generatedAt": "2027-01-02T06:33:58.000Z",
   "title": "Design System: Ask Your KPIs",
   "extensions": {
     "colorMeta": {
@@ -441,9 +441,9 @@
   ],
   "narrative": {
     "northStar": "The Stage Profile",
-    "overview": "A bike race prints each day as a climb and a drop, with the slope written under every stretch. This app draws a monthly number the same way. The graph is what people notice first. The pine rail on the left is for asking, and everything beside it is the answer.",
+    "overview": "A bike race prints each day as a climb and a drop, with the slope written under every stretch. This app draws a monthly number the same way. The answer comes first: the number, with the reason beside it. The graph stands right below, at full width. The pine rail on the left is for asking.",
     "keyCharacteristics": [
-      "The graph is the largest thing on an answer.",
+      "The answer first, then the graph, which is the largest thing on the page.",
       "The change is printed under every month.",
       "Solid on white is measured. Dashed on cream is a hypothesis.",
       "Triangles, words and signs carry direction, never colour alone.",
@@ -467,7 +467,7 @@
       }
     ],
     "dos": [
-      "Do keep the graph the largest thing on an answer.",
+      "Do give the answer first, then the graph, and keep the graph the largest thing.",
       "Do say on the screen whether the data is synthetic or real.",
       "Do round on the page exactly as `backend/display.py` does.",
       "Do keep the one motion, the line drawing itself in 700ms, and drop it for reduced motion."
@@ -482,6 +482,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "dba1b3a48fc46b40da6bf5dd18da6d79dbf14d90c48dc33fd7e109ae9cd64680"
+    "digest": "2d7667eee113d4b4c4d772deabb4c71b9578efabe0e913347bb27ab9c5591a97"
   }
 }
