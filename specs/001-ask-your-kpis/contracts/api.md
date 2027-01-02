@@ -13,7 +13,7 @@ SqlPlan    { status: "answer" | "not_covered",
              metric: str,                      # plain label, e.g. "Revenue"
              kind: "sum" | "ratio",
              unit: "currency" | "count" | "percent",
-             region: "North" | "South" | "East" | "West" | null,
+             region: "North" | "South" | "East" | "West" | null,   # shop: "UK" | "Europe" | "Rest of World"
              focus_period: str, baseline_period: str,
              sql: str }
 HypothesisDraft { text: str, confidence: "low" | "medium", followup_question: str | null }
@@ -24,9 +24,10 @@ It should return the 13 months ending at the focus month where they exist, and m
 
 ## Between the app and the browser
 ```text
-POST /api/ask                 { question, session_id }  -> Answer
-POST /api/followups/{id}/run  { session_id }            -> Answer
-GET  /api/health              -> Health
+POST /api/ask                 { question, session_id, data? }  -> Answer
+POST /api/followups/{id}/run  { session_id, data? }            -> Answer
+GET  /api/health?data=sample                                   -> Health
+data: "sample" | "shop"                # the made-up company (default), or the real shop
 
 Answer {
   kind: "answer" | "not_covered",
@@ -41,6 +42,7 @@ Answer {
 }
 Facts {
   metric, unit, kind, region,
+  currency: "$" | "£",                 # the sign for unit "currency"
   focus:    { period, value },
   baseline: { period, value },
   delta: number,

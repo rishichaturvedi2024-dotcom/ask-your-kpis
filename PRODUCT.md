@@ -23,6 +23,7 @@ One question at a time, on a laptop, often minutes before a meeting or during on
 
 ## Capabilities and Constraints
 - One table, `kpi_monthly`: 24 months (2025-01 to 2026-12), four regions (North, South, East, West).
+- A switch in the blue band changes to the real shop: 23 months (2010-01 to 2011-11), three regions (UK, Europe, Rest of World), four measures, in pounds.
 - Every answer shows the focus value, the baseline value, the change, the percentage change and the SQL. It shows a split by region when the query returns one.
 - The hypothesis is always labelled as a hypothesis, with low or medium confidence.
 - At most one follow-up query is proposed. Its SQL is visible and it runs only after a click.
@@ -34,7 +35,7 @@ One question at a time, on a laptop, often minutes before a meeting or during on
 The name is "Ask Your KPIs". No logo or other brand assets exist.
 
 ## Evidence on Hand
-Synthetic data only, and the interface says so. There are no customers, testimonials or benchmarks. Do not invent any.
+Two data sets, and the interface always says which one is in use: a made-up company (the default) and the monthly totals of a real British gift shop, from the public data set Online Retail II (CC BY 4.0), credited on screen. There are no customers, testimonials or benchmarks. Do not invent any.
 
 ## Product Principles
 1. The number comes first, the explanation second.
