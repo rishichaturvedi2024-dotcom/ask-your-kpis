@@ -8,7 +8,7 @@
 | 0:20 | Ask **Why did revenue drop in March?** | "The model is writing one SQL query. It never calculates a number." |
 | 0:45 | Point to the number, then the front line on the chart | "Revenue fell 14.2% against February. Code worked that out, not the model." |
 | 1:05 | Point to the regions | "Almost all of it is West." |
-| 1:20 | Point to the striped panel | "This part is a guess, so it is striped and says so. If the model cites a number that is not in the facts, the app throws the text away." |
+| 1:20 | Point to the dashed panel | "This part is a guess, so it has a dashed edge and says so. If the model cites a number that is not in the facts, the app throws the text away." |
 | 1:45 | Open the SQL | "This is exactly what ran. It was checked first, and the login can only read this one table." |
 | 2:05 | Show the follow-up and its SQL, then click it | "It proposes the next question, but nothing runs until I click." |
 | 2:30 | Ask **What is our share price?** | "It says when it does not know." |

@@ -15,7 +15,7 @@ A switch changes whose numbers you ask about:
 | Measures | Revenue, orders, marketing spend, refunds, and new, active and churned customers | Revenue, orders, active customers and refunds, in pounds |
 | Source | `db/generate.py`, with a fixed seed | Monthly totals from [Online Retail II](https://archive.ics.uci.edu/dataset/502/online+retail+ii) by Daqing Chen, UCI, CC BY 4.0. [How they were made](specs/001-ask-your-kpis/data-model.md) |
 
-![The answer screen: revenue fell 14.2% in March 2026, almost all of it in West, with the hypothesis in a striped frame](docs/screenshot.png)
+![The answer screen: revenue fell 14.2% in March 2026, almost all of it in West, with the change printed under every month of the graph and the hypothesis in a dashed frame](docs/screenshot.png)
 
 A real answer from the default model, on the sample data.
 
