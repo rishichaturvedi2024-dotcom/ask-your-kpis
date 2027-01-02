@@ -24,7 +24,8 @@ and all of it counts here too. `.specify/memory/constitution.md` outranks both f
 - Put every misread question in `tests/backend/` before you fix it. After that it is practice:
   only questions nobody has used yet give a fair score.
 - The page and `backend/display.py` must round in the same way.
-- Changing a guide or a test count: update `docs/guide/guide.html` and rebuild the PDF.
+- Changing a guide or a test count: update `docs/guide/guide.html`. The PDF has its own source in the
+  owner's `complete-guide` folder, outside the project. Change it there and run its `build.py`.
 
 ## Two data sets
 - `backend/datasets.py` holds what differs between the made-up company and the real shop. Read the

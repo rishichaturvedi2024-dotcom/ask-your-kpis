@@ -110,6 +110,6 @@ Tests that need MySQL skip themselves when it is not running.
 ## More
 
 - [Demo script](docs/DEMO.md), three minutes
-- [The project explained simply](docs/PROJECT_GUIDE_ELI5.pdf)
+- [The complete guide, explained simply](docs/PROJECT_GUIDE_ELI5.pdf), 64 pages
 - [Design system](DESIGN.md)
 - [PRD](prd.md)
